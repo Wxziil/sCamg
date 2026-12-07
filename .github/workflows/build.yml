@@ -131,12 +131,12 @@ jobs:
               <string name="ai_hdr">HDR</string>
               <string name="ai_night">Night</string>
               <string name="ai_face">Face retouch</string>
-              <string name="proc_title">Photo processing</string>
-              <string name="proc_hint">Runs after each shot and replaces the original. Super AI: noise reduction (luma and color), shadow and highlight recovery, white balance fix, clarity, vivid colors, sharpening. Slower, up to about 12 MP.</string>
-              <string name="proc_std">Standard (fast)</string>
-              <string name="proc_super">Super AI (best quality)</string>
-              <string name="proc_str_title">AI strength</string>
-              <string name="proc_str_hint">How strongly the photo is edited. 30 = natural, 70 = rich, 100 = maximum.</string>
+              <string name="proc_title">Natural photo enhancement</string>
+              <string name="proc_hint">Subtle photo enhancement: gentle noise cleanup, balanced light and white balance, natural color and fine detail. Keeps skin, texture and the original look; avoids heavy HDR, fake sharpness and oversaturated colors.</string>
+              <string name="proc_std">Natural (fast)</string>
+              <string name="proc_super">Natural+ (more detail)</string>
+              <string name="proc_str_title">Enhancement strength</string>
+              <string name="proc_str_hint">Keep it subtle: 20–35 looks most natural. Higher values apply stronger correction.</string>
               <string name="info_title">Camera info</string>
               <string name="info_hint">Shows which cameras your phone gives to apps. Useful if 0.5x is missing.</string>
               <string name="t_video_916">Video is always 9:16</string>
@@ -180,12 +180,12 @@ jobs:
               <string name="ai_hdr">HDR</string>
               <string name="ai_night">Ночь</string>
               <string name="ai_face">Ретушь лица</string>
-              <string name="proc_title">Обработка фото</string>
-              <string name="proc_hint">Запускается после каждого снимка и заменяет оригинал. Супер AI: шумоподавление (яркость и цвет), вытягивание теней и света, коррекция баланса белого, чёткость, яркие цвета, резкость. Дольше, до примерно 12 Мп.</string>
-              <string name="proc_std">Стандарт (быстро)</string>
-              <string name="proc_super">Супер AI (лучшее качество)</string>
-              <string name="proc_str_title">Сила AI</string>
-              <string name="proc_str_hint">Насколько сильно правится фото. 30 = естественно, 70 = насыщенно, 100 = максимум.</string>
+              <string name="proc_title">Естественное улучшение фото</string>
+              <string name="proc_hint">Мягкое улучшение фото: аккуратное удаление шума, баланс света и белого, естественные цвета и мелкие детали. Сохраняет текстуру кожи и исходный вид — без жёсткого HDR, искусственной резкости и перенасыщения.</string>
+              <string name="proc_std">Естественно (быстро)</string>
+              <string name="proc_super">Естественно+ (больше деталей)</string>
+              <string name="proc_str_title">Сила улучшения</string>
+              <string name="proc_str_hint">Для естественного вида лучше 20–35. Выше — более заметная коррекция.</string>
               <string name="info_title">Информация о камерах</string>
               <string name="info_hint">Показывает, какие камеры телефон отдаёт приложениям. Полезно, если нет 0.5x.</string>
               <string name="t_video_916">Видео всегда 9:16</string>
@@ -301,23 +301,6 @@ jobs:
                   android:textStyle="bold"
                   android:visibility="gone" />
 
-              <TextView
-                  android:id="@+id/btnPauseRec"
-                  android:layout_width="wrap_content"
-                  android:layout_height="42dp"
-                  android:layout_gravity="top|center_horizontal"
-                  android:layout_marginTop="112dp"
-                  android:gravity="center"
-                  android:minWidth="112dp"
-                  android:paddingLeft="18dp"
-                  android:paddingRight="18dp"
-                  android:text="Ⅱ  PAUSE"
-                  android:textColor="#FFFFFF"
-                  android:textSize="14sp"
-                  android:textStyle="bold"
-                  android:background="#AA202020"
-                  android:visibility="gone" />
-
               <LinearLayout
                   android:layout_width="wrap_content"
                   android:layout_height="44dp"
@@ -377,11 +360,12 @@ jobs:
                       <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                           <ImageView android:id="@+id/btnGallery" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:clipToOutline="true" android:padding="14dp" android:scaleType="centerCrop" android:src="@drawable/ic_gallery" />
                       </FrameLayout>
-                      <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+                      <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.65">
                           <FrameLayout android:id="@+id/shutter" android:layout_width="80dp" android:layout_height="80dp" android:layout_gravity="center">
                               <View android:id="@+id/shutterRing" android:layout_width="80dp" android:layout_height="80dp" android:alpha="0" />
                               <View android:id="@+id/shutterInner" android:layout_width="62dp" android:layout_height="62dp" android:layout_gravity="center" />
                           </FrameLayout>
+                          <TextView android:id="@+id/btnPauseRec" android:layout_width="38dp" android:layout_height="38dp" android:layout_gravity="center_vertical|right" android:layout_marginRight="8dp" android:gravity="center" android:text="Ⅱ" android:textColor="#FFFFFF" android:textSize="18sp" android:visibility="gone" />
                       </FrameLayout>
                       <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
                           <ImageView android:id="@+id/btnFlip" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:padding="10dp" android:src="@drawable/ic_flip" />
@@ -543,7 +527,7 @@ jobs:
               private LiveData<ZoomState> zoomLive;
 
               private boolean videoMode, ratio169, recording, recordingPaused, hasFlash, videoTorch, dirty, ultraMode;
-              private int stabMode, procLevel, procStr = 70, photoFlash = 1;
+              private int stabMode, procLevel, procStr = 28, photoFlash = 1;
               private int aiMode = ExtensionMode.NONE;
               private int lens = CameraSelector.LENS_FACING_BACK;
               private int expLo, expHi, expIdx;
@@ -606,8 +590,8 @@ jobs:
                   prefs = getSharedPreferences("cam", MODE_PRIVATE);
                   stabMode = prefs.getInt("stabMode", 0);
                   aiMode = prefs.getInt("ai", ExtensionMode.NONE);
-                  procLevel = prefs.getInt("proc", 2);
-                  procStr = prefs.getInt("procStr", 100);
+                  procLevel = prefs.getInt("proc", 0);
+                  procStr = Math.min(40, prefs.getInt("procStr", 28));
 
                   root = findViewById(R.id.root);
                   viewFinder = findViewById(R.id.viewFinder);
@@ -641,7 +625,8 @@ jobs:
                   zoomBar.setBackground(shape(0x44000000, 0, 0, 30, false));
                   focusRing.setBackground(shape(0, 0xEEFFFFFF, 2, 0, true));
                   recTimer.setBackground(shape(0xFFE53935, 0, 0, 8, false));
-                  btnPauseRec.setBackground(shape(0xCC202020, 0x88FFFFFF, dp(1), dp(22), false));
+                  btnPauseRec.setBackground(shape(0xEE202020, Color.WHITE, 1, 0, true));
+                  btnPauseRec.setTextColor(Color.WHITE);
                   btnGallery.setBackground(shape(0xFF2A2A2A, 0, 0, 14, false));
                   shutterRing.setBackground(shape(0, Color.WHITE, 4, 0, true));
                   inner = shape(Color.WHITE, 0, 0, 31, false);
@@ -1666,14 +1651,14 @@ jobs:
                   float gr = 1f, gg = 1f, gb = 1f;
                   if (deep && cnt > 200) {
                       double mr = sumR / cnt, mg = sumG / cnt, mb = sumB / cnt, avg = (mr + mg + mb) / 3.0;
-                      float wbk = 0.55f * s;
+                      float wbk = 0.22f * s;
                       gr = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mr) - 1)) * wbk;
                       gg = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mg) - 1)) * wbk;
                       gb = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mb) - 1)) * wbk;
                   }
 
                   float rng = Math.max(hi - lo, 70);
-                  float blend = 0.5f + 0.45f * k, kCurve = 0.08f + 0.30f * k;
+                  float blend = 0.22f + 0.18f * k, kCurve = 0.015f + 0.055f * k;
                   int[] lut = new int[256];
                   for (int i = 0; i < 256; i++) {
                       float v = (i - lo) / rng;
@@ -1704,10 +1689,10 @@ jobs:
                   int[] rowC = new int[w * BAND];
                   Bitmap blur1 = deep ? blurBitmap(base, 1.2f + 1.6f * s) : null;
                   Bitmap blurC = deep ? blurBitmap(base, 4f + 8f * s) : null;
-                  final float lumThr = 12f + 16f * s, lumW = 0.45f + 0.45f * s;
-                  final float chThr = 30f + 20f * s, chW = 0.55f + 0.40f * s;
-                  final float lift = 0.35f + 0.75f * s, comp = 0.10f + 0.25f * s;
-                  final float vib = deep ? 0.12f + 0.45f * k : 0.10f + 0.35f * k;
+                  final float lumThr = 16f + 10f * s, lumW = 0.22f + 0.22f * s;
+                  final float chThr = 34f + 14f * s, chW = 0.24f + 0.20f * s;
+                  final float lift = 0.10f + 0.22f * s, comp = 0.05f + 0.12f * s;
+                  final float vib = deep ? 0.025f + 0.10f * k : 0.02f + 0.07f * k;
                   for (int by = 0; by < h; by += BAND) {
                       int n = Math.min(BAND, h - by);
                       base.getPixels(row, 0, w, 0, by, w, n);
@@ -1777,7 +1762,7 @@ jobs:
                   // ---- stage 2 (Super AI): clarity = local contrast in the midtones
                   if (deep) {
                       Bitmap blur3 = blurBitmap(base, 24f);
-                      float ca = 0.25f + 0.55f * s;
+                      float ca = 0.07f + 0.16f * s;
                       for (int by = 0; by < h; by += BAND) {
                           int n = Math.min(BAND, h - by);
                           base.getPixels(row, 0, w, 0, by, w, n);
@@ -1802,8 +1787,8 @@ jobs:
 
                   // ---- stage 3: detail sharpening on brightness only, limited to avoid halos and noise in the dark
                   Bitmap blur2 = blurBitmap(base, deep ? 1.6f : 1.4f);
-                  float amt = deep ? 0.45f + 0.85f * s : 0.25f + 0.55f * s;
-                  float lim = 24f + 22f * s;
+                  float amt = deep ? 0.16f + 0.28f * s : 0.10f + 0.18f * s;
+                  float lim = 9f + 8f * s;
                   int thr = deep ? 3 : 2;
                   for (int by = 0; by < h; by += BAND) {
                       int n = Math.min(BAND, h - by);
@@ -1848,38 +1833,27 @@ jobs:
                           getContentResolver(), MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(cv).build();
                   PendingRecording pr = videoCapture.getOutput().prepareRecording(this, mo);
                   if (has(Manifest.permission.RECORD_AUDIO)) pr = pr.withAudioEnabled();
-                  recordingPaused = false;
                   activeRec = pr.start(mainExec, this::onRecEvent);
                   setRecUi(true);
               }
 
               private void togglePauseRec() {
                   if (activeRec == null || !recording) return;
-                  try {
-                      if (recordingPaused) {
-                          activeRec.resume();
-                          recordingPaused = false;
-                          btnPauseRec.setText("Ⅱ  PAUSE");
-                          recTimer.setAlpha(1f);
-                      } else {
-                          activeRec.pause();
-                          recordingPaused = true;
-                          btnPauseRec.setText("▶  RESUME");
-                          recTimer.setAlpha(0.55f);
-                      }
-                  } catch (Exception ex) {
-                      toast(getString(R.string.t_rec_error, ex.getMessage() == null ? "pause" : ex.getMessage()));
+                  if (recordingPaused) {
+                      activeRec.resume();
+                      recordingPaused = false;
+                      btnPauseRec.setText("Ⅱ");
+                      btnPauseRec.setContentDescription("Pause recording");
+                  } else {
+                      activeRec.pause();
+                      recordingPaused = true;
+                      btnPauseRec.setText("▶");
+                      btnPauseRec.setContentDescription("Resume recording");
                   }
               }
 
               private void onRecEvent(VideoRecordEvent e) {
-                  if (e instanceof VideoRecordEvent.Pause) {
-                      recordingPaused = true;
-                      btnPauseRec.setText("▶  RESUME");
-                  } else if (e instanceof VideoRecordEvent.Resume) {
-                      recordingPaused = false;
-                      btnPauseRec.setText("Ⅱ  PAUSE");
-                  } else if (e instanceof VideoRecordEvent.Status) {
+                  if (e instanceof VideoRecordEvent.Status) {
                       long sec = e.getRecordingStats().getRecordedDurationNanos() / 1000000000L;
                       recTimer.setText(String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60));
                   } else if (e instanceof VideoRecordEvent.Finalize) {
@@ -1894,11 +1868,11 @@ jobs:
 
               private void setRecUi(boolean rec) {
                   recording = rec;
-                  if (!rec) recordingPaused = false;
+                  recordingPaused = false;
+                  btnPauseRec.setVisibility(rec ? View.VISIBLE : View.GONE);
+                  btnPauseRec.setText("Ⅱ");
                   morph(rec);
                   recTimer.setVisibility(rec ? View.VISIBLE : View.GONE);
-                  btnPauseRec.setVisibility(rec ? View.VISIBLE : View.GONE);
-                  btnPauseRec.setText("Ⅱ  PAUSE");
                   recTimer.setText("00:00");
                   if (pulse != null) pulse.cancel();
                   recTimer.setAlpha(1f);
@@ -1970,14 +1944,12 @@ jobs:
 
       - name: Build APK with Gradle
         shell: bash
-        run: |
-          set -o pipefail
-          gradle assembleDebug --console=plain --stacktrace 2>&1 | tee build.log
+        run: gradle assembleDebug --console=plain 2>&1 | tee build.log
 
       - name: Show errors
         if: failure()
         shell: bash
-        run: grep -n -B1 -A6 -E "error:|FAILED|What went wrong" build.log | head -80 || true
+        run: grep -n -B1 -A4 "error:" build.log | head -60 || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
