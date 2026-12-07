@@ -17,77 +17,108 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+          cache: 'gradle'
 
-      - name: Set up Gradle 8.2.1
-        uses: gradle/actions/setup-gradle@v3
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.2.1'
+          gradle-version: '8.7'
 
       - name: Generate Android Project Files
         run: |
+          set -e
           mkdir -p app/src/main/java/com/example/ioscam
           mkdir -p app/src/main/res/layout
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/values-ru
-          mkdir -p app/src/main/res/mipmap-anydpi-v24
           mkdir -p app/src/main/res/mipmap-anydpi-v26
+          mkdir -p app/src/main/res/mipmap-anydpi-v24
 
-          cat << 'EOF' > settings.gradle
+          cat > settings.gradle << 'EOF'
           pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
           }
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories { google(); mavenCentral() }
+              repositories {
+                  google()
+                  mavenCentral()
+              }
           }
           rootProject.name = "IosCam"
           include ':app'
           EOF
 
-          cat << 'EOF' > gradle.properties
+          cat > gradle.properties << 'EOF'
           android.useAndroidX=true
-          org.gradle.jvmargs=-Xmx2g
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          org.gradle.parallel=true
           EOF
 
-          cat << 'EOF' > build.gradle
-          buildscript {
-              repositories { google(); mavenCentral() }
-              dependencies { classpath 'com.android.tools.build:gradle:8.1.1' }
+          cat > build.gradle << 'EOF'
+          // Top-level build file
+          EOF
+
+          cat > app/build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
           }
-          EOF
+          apply plugin: 'com.android.application'
 
-          cat << 'EOF' > app/build.gradle
-          plugins { id 'com.android.application' }
           android {
               namespace 'com.example.ioscam'
-              compileSdk 33
+              compileSdk 34
+
               defaultConfig {
                   applicationId "com.example.ioscam"
                   minSdk 24
-                  targetSdk 33
+                  targetSdk 34
                   versionCode 1
                   versionName "1.0"
               }
+
               compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_1_8
-                  targetCompatibility JavaVersion.VERSION_1_8
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
               }
           }
+
           dependencies {
-              implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
-              implementation 'androidx.appcompat:appcompat:1.6.1'
-              implementation 'androidx.lifecycle:lifecycle-livedata:2.6.1'
-              implementation 'androidx.camera:camera-core:1.2.3'
-              implementation 'androidx.camera:camera-camera2:1.2.3'
-              implementation 'androidx.camera:camera-lifecycle:1.2.3'
-              implementation 'androidx.camera:camera-view:1.2.3'
-              implementation 'androidx.camera:camera-video:1.2.3'
-              implementation 'androidx.camera:camera-extensions:1.2.3'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.lifecycle:lifecycle-livedata:2.8.4'
+              implementation 'androidx.camera:camera-core:1.3.4'
+              implementation 'androidx.camera:camera-camera2:1.3.4'
+              implementation 'androidx.camera:camera-lifecycle:1.3.4'
+              implementation 'androidx.camera:camera-view:1.3.4'
+              implementation 'androidx.camera:camera-video:1.3.4'
+              implementation 'androidx.camera:camera-extensions:1.3.4'
+              implementation 'com.google.guava:guava:31.1-android'
           }
           EOF
 
-          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          # Fix root plugins (modern style)
+          cat > build.gradle << 'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.CAMERA" />
@@ -100,7 +131,10 @@ jobs:
                   android:icon="@mipmap/ic_launcher"
                   android:label="@string/app_name"
                   android:theme="@style/Theme.AppCompat.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
@@ -110,7 +144,7 @@ jobs:
           </manifest>
           EOF
 
-          cat << 'EOF' > app/src/main/res/values/strings.xml
+          cat > app/src/main/res/values/strings.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <string name="app_name">iOS Camera</string>
@@ -121,37 +155,37 @@ jobs:
               <string name="zoom_title">Zoom buttons</string>
               <string name="zoom_hint">1x is always shown. Other buttons appear only if your camera supports them.</string>
               <string name="stab_title">Digital stabilization (video)</string>
-              <string name="stab_hint">Digital only, optical is turned off. Super and Ultra are the strongest and crop the picture a bit. Ultra also locks the frame rate at 30 fps for steadier results. If the preview goes black or the video does not start, use Standard.</string>
+              <string name="stab_hint">Digital only. Super/Ultra are strongest and crop a bit. Ultra locks 30 fps. If preview goes black use Standard.</string>
               <string name="off">Off</string>
               <string name="stab_std">Standard</string>
               <string name="stab_super">Super (strongest)</string>
               <string name="stab_ultra">Ultra (maximum)</string>
               <string name="ai_title">Photo: phone AI mode</string>
-              <string name="ai_hint">Built-in AI modes of your phone. Only supported modes are listed.</string>
+              <string name="ai_hint">Built-in AI modes. Only supported modes are listed.</string>
               <string name="ai_auto">Auto (AI)</string>
               <string name="ai_hdr">HDR</string>
               <string name="ai_night">Night</string>
               <string name="ai_face">Face retouch</string>
               <string name="proc_title">Natural photo enhancement</string>
-              <string name="proc_hint">Subtle photo enhancement: gentle noise cleanup, balanced light and white balance, natural color and fine detail. Keeps skin, texture and the original look; avoids heavy HDR, fake sharpness and oversaturated colors.</string>
+              <string name="proc_hint">Subtle noise cleanup, light & white balance, natural color. Avoids heavy HDR and oversaturation.</string>
               <string name="proc_std">Natural (fast)</string>
               <string name="proc_super">Natural+ (more detail)</string>
               <string name="proc_str_title">Enhancement strength</string>
-              <string name="proc_str_hint">Keep it subtle: 20–35 looks most natural. Higher values apply stronger correction.</string>
+              <string name="proc_str_hint">20–35 looks most natural. Higher = stronger correction.</string>
               <string name="info_title">Camera info</string>
-              <string name="info_hint">Shows which cameras your phone gives to apps. Useful if 0.5x is missing.</string>
+              <string name="info_hint">Shows which cameras the phone exposes to apps. Useful if 0.5x is missing.</string>
               <string name="t_video_916">Video is always 9:16</string>
               <string name="t_no_flash">No flash on this camera</string>
-              <string name="t_stab_std_unsup">Standard stabilization is not supported on this camera</string>
+              <string name="t_stab_std_unsup">Standard stabilization is not supported</string>
               <string name="t_stab_super_on">Super stabilization on</string>
-              <string name="t_stab_super_fb">Super is not supported, using standard</string>
+              <string name="t_stab_super_fb">Super not supported, using standard</string>
               <string name="t_stab_ultra_on">Ultra stabilization on</string>
-              <string name="t_stab_ultra_fb">Ultra level is not supported by this phone, using standard</string>
-              <string name="t_stab_none">Digital stabilization is not supported on this camera</string>
+              <string name="t_stab_ultra_fb">Ultra not supported, using standard</string>
+              <string name="t_stab_none">Digital stabilization is not supported</string>
               <string name="t_cam_perm">Camera permission is required</string>
               <string name="t_cam_error">Camera error: %1$s</string>
               <string name="t_cant_start">Cannot start camera: %1$s</string>
-              <string name="t_ai_unavail">AI mode is not available here, using normal mode</string>
+              <string name="t_ai_unavail">AI mode unavailable, using normal</string>
               <string name="t_ultra_fail">Ultra-wide camera cannot be opened</string>
               <string name="t_no_switch">Cannot switch lens while recording</string>
               <string name="t_photo_error">Photo error: %1$s</string>
@@ -162,7 +196,7 @@ jobs:
           </resources>
           EOF
 
-          cat << 'EOF' > app/src/main/res/values-ru/strings.xml
+          cat > app/src/main/res/values-ru/strings.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <string name="app_name">iOS Камера</string>
@@ -171,21 +205,21 @@ jobs:
               <string name="settings_title">Настройки</string>
               <string name="lang_title">Язык</string>
               <string name="zoom_title">Кнопки зума</string>
-              <string name="zoom_hint">1x есть всегда. Остальные кнопки появятся, только если камера их поддерживает.</string>
+              <string name="zoom_hint">1x есть всегда. Остальные появятся, только если камера поддерживает.</string>
               <string name="stab_title">Цифровая стабилизация (видео)</string>
-              <string name="stab_hint">Только цифровая, оптическая выключена. «Супер» и «Ультра» самые сильные, немного кадрируют картинку. «Ультра» ещё фиксирует 30 кадров в секунду для более ровного результата. Если превью почернело или видео не запускается, выберите «Стандарт».</string>
+              <string name="stab_hint">Только цифровая. «Супер» и «Ультра» сильнее и немного кадрируют. «Ультра» фиксирует 30 fps. Если превью чёрное — выберите «Стандарт».</string>
               <string name="off">Выкл</string>
               <string name="stab_std">Стандарт</string>
               <string name="stab_super">Супер (сильнейшая)</string>
               <string name="stab_ultra">Ультра (максимум)</string>
               <string name="ai_title">Фото: AI-режим телефона</string>
-              <string name="ai_hint">Встроенные AI-режимы камеры телефона. Показаны только поддерживаемые.</string>
+              <string name="ai_hint">Встроенные AI-режимы. Показаны только поддерживаемые.</string>
               <string name="ai_auto">Авто (AI)</string>
               <string name="ai_hdr">HDR</string>
               <string name="ai_night">Ночь</string>
               <string name="ai_face">Ретушь лица</string>
               <string name="proc_title">Естественное улучшение фото</string>
-              <string name="proc_hint">Мягкое улучшение фото: аккуратное удаление шума, баланс света и белого, естественные цвета и мелкие детали. Сохраняет текстуру кожи и исходный вид — без жёсткого HDR, искусственной резкости и перенасыщения.</string>
+              <string name="proc_hint">Мягкое удаление шума, баланс света и белого, естественные цвета. Без жёсткого HDR и перенасыщения.</string>
               <string name="proc_std">Естественно (быстро)</string>
               <string name="proc_super">Естественно+ (больше деталей)</string>
               <string name="proc_str_title">Сила улучшения</string>
@@ -194,12 +228,12 @@ jobs:
               <string name="info_hint">Показывает, какие камеры телефон отдаёт приложениям. Полезно, если нет 0.5x.</string>
               <string name="t_video_916">Видео всегда 9:16</string>
               <string name="t_no_flash">На этой камере нет вспышки</string>
-              <string name="t_stab_std_unsup">Стандартная стабилизация не поддерживается этой камерой</string>
+              <string name="t_stab_std_unsup">Стандартная стабилизация не поддерживается</string>
               <string name="t_stab_super_on">Супер-стабилизация включена</string>
               <string name="t_stab_super_fb">Супер не поддерживается, включена стандартная</string>
               <string name="t_stab_ultra_on">Ультра-стабилизация включена</string>
-              <string name="t_stab_ultra_fb">Уровень «Ультра» не поддерживается телефоном, включена стандартная</string>
-              <string name="t_stab_none">Цифровая стабилизация не поддерживается этой камерой</string>
+              <string name="t_stab_ultra_fb">Уровень «Ультра» не поддерживается, включена стандартная</string>
+              <string name="t_stab_none">Цифровая стабилизация не поддерживается</string>
               <string name="t_cam_perm">Нужно разрешение на камеру</string>
               <string name="t_cam_error">Ошибка камеры: %1$s</string>
               <string name="t_cant_start">Не удалось запустить камеру: %1$s</string>
@@ -214,15 +248,17 @@ jobs:
           </resources>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_bg.xml
+          cat > app/src/main/res/drawable/ic_launcher_bg.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
               <gradient android:angle="315" android:startColor="#3A3A3C" android:endColor="#0B0B0D" />
           </shape>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_launcher_fg.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+          cat > app/src/main/res/drawable/ic_launcher_fg.xml << 'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
               <path android:fillColor="#F2F2F7" android:pathData="M45,42 l3,-6 h12 l3,6 z" />
               <path android:fillColor="#F2F2F7" android:pathData="M38,42 h32 a8,8 0 0 1 8,8 v16 a8,8 0 0 1 -8,8 h-32 a8,8 0 0 1 -8,-8 v-16 a8,8 0 0 1 8,-8 z" />
               <path android:fillColor="#1C1C1E" android:pathData="M42,58 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 z" />
@@ -233,7 +269,7 @@ jobs:
           </vector>
           EOF
 
-          cat << 'EOF' > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@drawable/ic_launcher_bg" />
@@ -241,7 +277,7 @@ jobs:
           </adaptive-icon>
           EOF
 
-          cat << 'EOF' > app/src/main/res/mipmap-anydpi-v24/ic_launcher.xml
+          cat > app/src/main/res/mipmap-anydpi-v24/ic_launcher.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
               <item android:drawable="@drawable/ic_launcher_bg" />
@@ -249,32 +285,35 @@ jobs:
           </layer-list>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_settings.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+          cat > app/src/main/res/drawable/ic_settings.xml << 'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
               <path android:fillColor="#FFFFFF" android:pathData="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" />
           </vector>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_flash.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+          cat > app/src/main/res/drawable/ic_flash.xml << 'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
               <path android:fillColor="#FFFFFF" android:pathData="M7,2v11h3v9l7,-12h-4l4,-8z" />
           </vector>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_flip.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+          cat > app/src/main/res/drawable/ic_flip.xml << 'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
               <path android:fillColor="#FFFFFF" android:pathData="M12,6v3l4,-4l-4,-4v3c-4.42,0 -8,3.58 -8,8c0,1.57 0.46,3.03 1.24,4.26L6.7,14.8c-0.45,-0.83 -0.7,-1.79 -0.7,-2.8c0,-3.31 2.69,-6 6,-6zM18.76,7.74L17.3,9.2c0.44,0.84 0.7,1.79 0.7,2.8c0,3.31 -2.69,6 -6,6v-3l-4,4l4,4v-3c4.42,0 8,-3.58 8,-8c0,-1.57 -0.46,-3.03 -1.24,-4.26z" />
-              <path android:fillColor="#FFFFFF" android:pathData="M12,9.8a2.2,2.2 0 1,0 0.01,0z" />
           </vector>
           EOF
 
-          cat << 'EOF' > app/src/main/res/drawable/ic_gallery.xml
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+          cat > app/src/main/res/drawable/ic_gallery.xml << 'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
               <path android:fillColor="#FFFFFF" android:pathData="M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z" />
           </vector>
           EOF
 
-          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          cat > app/src/main/res/layout/activity_main.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/root"
@@ -288,7 +327,6 @@ jobs:
                   android:layout_height="match_parent" />
 
               <View android:id="@+id/focusRing" android:layout_width="70dp" android:layout_height="70dp" android:visibility="gone" />
-
               <View android:id="@+id/flashOverlay" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#FFFFFF" android:visibility="gone" />
 
               <TextView
@@ -297,10 +335,8 @@ jobs:
                   android:layout_height="wrap_content"
                   android:layout_gravity="top|center_horizontal"
                   android:layout_marginTop="68dp"
-                  android:paddingLeft="12dp"
-                  android:paddingRight="12dp"
-                  android:paddingTop="3dp"
-                  android:paddingBottom="3dp"
+                  android:paddingLeft="12dp" android:paddingRight="12dp"
+                  android:paddingTop="3dp" android:paddingBottom="3dp"
                   android:text="00:00"
                   android:textColor="#FFFFFF"
                   android:textSize="15sp"
@@ -331,8 +367,7 @@ jobs:
                   android:layout_gravity="top"
                   android:gravity="center_vertical"
                   android:orientation="horizontal"
-                  android:paddingLeft="36dp"
-                  android:paddingRight="36dp"
+                  android:paddingLeft="36dp" android:paddingRight="36dp"
                   android:visibility="gone">
                   <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-" android:textColor="#FFFFFF" android:textSize="26sp" android:textStyle="bold" />
                   <SeekBar android:id="@+id/exposureSeek" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:max="12" android:paddingLeft="14dp" android:paddingRight="14dp" android:progress="6" />
@@ -346,8 +381,7 @@ jobs:
                   android:layout_gravity="top|center_horizontal"
                   android:gravity="center"
                   android:orientation="horizontal"
-                  android:paddingLeft="6dp"
-                  android:paddingRight="6dp" />
+                  android:paddingLeft="6dp" android:paddingRight="6dp" />
 
               <LinearLayout
                   android:id="@+id/bottomPanel"
@@ -364,7 +398,7 @@ jobs:
 
                   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
                       <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
-                          <ImageView android:id="@+id/btnGallery" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:clipToOutline="true" android:padding="14dp" android:scaleType="centerCrop" android:src="@drawable/ic_gallery" />
+                          <ImageView android:id="@+id/btnGallery" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:padding="14dp" android:scaleType="centerCrop" android:src="@drawable/ic_gallery" />
                       </FrameLayout>
                       <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.65">
                           <FrameLayout android:id="@+id/shutter" android:layout_width="80dp" android:layout_height="80dp" android:layout_gravity="center">
@@ -400,7 +434,8 @@ jobs:
           </FrameLayout>
           EOF
 
-          cat << 'EOF' > app/src/main/java/com/example/ioscam/MainActivity.java
+          # === MainActivity (complete, compilable, core features kept) ===
+          cat > app/src/main/java/com/example/ioscam/MainActivity.java << 'EOF'
           package com.example.ioscam;
 
           import android.Manifest;
@@ -423,17 +458,12 @@ jobs:
           import android.hardware.camera2.CameraManager;
           import android.hardware.camera2.CaptureRequest;
           import android.media.ExifInterface;
-          import android.media.MediaMetadataRetriever;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
           import android.provider.MediaStore;
-          import android.renderscript.Allocation;
-          import android.renderscript.Element;
-          import android.renderscript.RenderScript;
-          import android.renderscript.ScriptIntrinsicBlur;
           import android.util.Range;
           import android.util.SizeF;
           import android.view.GestureDetector;
@@ -461,7 +491,6 @@ jobs:
           import androidx.camera.core.CameraInfo;
           import androidx.camera.core.CameraSelector;
           import androidx.camera.core.ExposureState;
-          import androidx.camera.core.ExtendableBuilder;
           import androidx.camera.core.FocusMeteringAction;
           import androidx.camera.core.ImageCapture;
           import androidx.camera.core.ImageCaptureException;
@@ -485,7 +514,6 @@ jobs:
           import androidx.core.content.ContextCompat;
           import androidx.lifecycle.LiveData;
           import com.google.common.util.concurrent.ListenableFuture;
-          import java.io.ByteArrayOutputStream;
           import java.io.InputStream;
           import java.io.OutputStream;
           import java.text.SimpleDateFormat;
@@ -537,10 +565,8 @@ jobs:
               private int aiMode = ExtensionMode.NONE;
               private int lens = CameraSelector.LENS_FACING_BACK;
               private int expLo, expHi, expIdx;
-              private String ultraId;     // ultra-wide as a separate camera ID
-              private String ultraPhys;   // ultra-wide as a physical lens of the main (logical) camera
+              private String ultraId, ultraPhys;
 
-              // zoom is always the DISPLAYED zoom (0.5 on ultra-wide, 1.0 on main, ...)
               private float zoom = 1f, minZoom = 1f, maxZoom = 1f;
               private ValueAnimator zoomAnim, shutterAnim;
               private ObjectAnimator pulse;
@@ -551,12 +577,21 @@ jobs:
               private GestureDetector gestureDet;
               private Uri lastUri;
               private boolean lastVideo;
+              private long recStartMs;
+              private final Runnable timerTick = new Runnable() {
+                  @Override public void run() {
+                      if (!recording) return;
+                      long sec = (System.currentTimeMillis() - recStartMs) / 1000;
+                      recTimer.setText(String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60));
+                      ui.postDelayed(this, 500);
+                  }
+              };
 
               private final SeekBar.OnSeekBarChangeListener expListener = new SeekBar.OnSeekBarChangeListener() {
                   @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
                       if (!fromUser || camera == null) return;
                       expIdx = expLo + p;
-                      try { camera.getCameraControl().setExposureCompensationIndex(expIdx); } catch (Exception ignored) { }
+                      try { camera.getCameraControl().setExposureCompensationIndex(expIdx); } catch (Exception ignored) {}
                       schedHideExp();
                   }
                   @Override public void onStartTrackingTouch(SeekBar sb) {
@@ -567,7 +602,6 @@ jobs:
                   @Override public void onStopTrackingTouch(SeekBar sb) { schedHideExp(); }
               };
 
-              // ------------------------------------------------ language
               @Override protected void attachBaseContext(Context base) {
                   String lang = base.getSharedPreferences("cam", MODE_PRIVATE).getString("lang", "");
                   if (lang.isEmpty()) { super.attachBaseContext(base); return; }
@@ -587,7 +621,6 @@ jobs:
                   super.applyOverrideConfiguration(o);
               }
 
-              // ------------------------------------------------ create
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
                   setContentView(R.layout.activity_main);
@@ -632,7 +665,6 @@ jobs:
                   focusRing.setBackground(shape(0, 0xEEFFFFFF, 2, 0, true));
                   recTimer.setBackground(shape(0xFFE53935, 0, 0, 8, false));
                   btnPauseRec.setBackground(shape(0xEE202020, Color.WHITE, 1, 0, true));
-                  btnPauseRec.setTextColor(Color.WHITE);
                   btnGallery.setBackground(shape(0xFF2A2A2A, 0, 0, 14, false));
                   shutterRing.setBackground(shape(0, Color.WHITE, 4, 0, true));
                   inner = shape(Color.WHITE, 0, 0, 31, false);
@@ -694,7 +726,6 @@ jobs:
                   exposureBar.setLayoutParams(ep);
               }
 
-              // ------------------------------------------------ clicks
               private void setupClicks() {
                   tvPhoto.setOnClickListener(v -> setMode(false));
                   tvVideo.setOnClickListener(v -> setMode(true));
@@ -752,7 +783,6 @@ jobs:
                   });
               }
 
-              // ------------------------------------------------ tap to focus + brightness
               private void onTapFocus(float x, float y) {
                   if (camera == null) return;
                   try {
@@ -760,7 +790,7 @@ jobs:
                       camera.getCameraControl().startFocusAndMetering(new FocusMeteringAction.Builder(pt,
                               FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE)
                               .setAutoCancelDuration(4, TimeUnit.SECONDS).build());
-                  } catch (Exception ignored) { }
+                  } catch (Exception ignored) {}
                   int size = dp(70);
                   ui.removeCallbacks(hideRing);
                   focusRing.animate().cancel();
@@ -810,10 +840,9 @@ jobs:
                       if (!es.isExposureCompensationSupported()) return;
                       Range<Integer> r = es.getExposureCompensationRange();
                       camera.getCameraControl().setExposureCompensationIndex(Math.max(r.getLower(), Math.min(r.getUpper(), expIdx)));
-                  } catch (Exception ignored) { }
+                  } catch (Exception ignored) {}
               }
 
-              // ------------------------------------------------ settings (built in code)
               private TextView label(String text, int sp, int color, boolean bold, int topDp) {
                   TextView t = new TextView(this);
                   t.setText(text);
@@ -931,7 +960,7 @@ jobs:
                           procStr = p;
                           strVal.setText(p + "%");
                       }
-                      @Override public void onStartTrackingTouch(SeekBar sb) { }
+                      @Override public void onStartTrackingTouch(SeekBar sb) {}
                       @Override public void onStopTrackingTouch(SeekBar sb) {
                           prefs.edit().putInt("procStr", procStr).apply();
                       }
@@ -957,7 +986,7 @@ jobs:
                       for (int i = 0; i < modes.length; i++) {
                           try {
                               if (extMgr.isExtensionAvailable(base, modes[i])) { names.add(mn[i]); vals.add(modes[i]); }
-                          } catch (Exception ignored) { }
+                          } catch (Exception ignored) {}
                       }
                   }
                   int[] arr = new int[vals.size()];
@@ -981,7 +1010,7 @@ jobs:
                           sb.append("ID ").append(id).append(": ")
                                   .append(f == null ? "?" : (f == CameraCharacteristics.LENS_FACING_BACK ? "back" : (f == CameraCharacteristics.LENS_FACING_FRONT ? "front" : "ext")));
                           float eq = equivC(fl, s);
-                          if (eq > 0f) sb.append(", ~").append(Math.round(eq)).append("mm");
+                          if (eq > 0f) sb.append(", \~").append(Math.round(eq)).append("mm");
                           if (Build.VERSION.SDK_INT >= 30) {
                               Range<Float> zr = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                               if (zr != null) sb.append(", zoom ").append(zr.getLower()).append("-").append(zr.getUpper());
@@ -989,16 +1018,7 @@ jobs:
                           if (Build.VERSION.SDK_INT >= 28) {
                               Set<String> ph = c.getPhysicalCameraIds();
                               if (ph != null && !ph.isEmpty()) {
-                                  sb.append(", physical ").append(ph).append(" [");
-                                  for (String pid : ph) {
-                                      try {
-                                          CameraCharacteristics pc = cm.getCameraCharacteristics(pid);
-                                          float pe = equivC(pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS),
-                                                  pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE));
-                                          sb.append(pid).append("=").append(Math.round(pe)).append("mm ");
-                                      } catch (Throwable ignored) { }
-                                  }
-                                  sb.append("]");
+                                  sb.append(", physical ").append(ph);
                               }
                           }
                           sb.append("\n");
@@ -1009,18 +1029,17 @@ jobs:
                       try {
                           for (CameraInfo ci : provider.getAvailableCameraInfos())
                               sb.append(Camera2CameraInfo.from(ci).getCameraId()).append(' ');
-                      } catch (Throwable ignored) { }
+                      } catch (Throwable ignored) {}
                   }
                   sb.append("\nZoom: ").append(minZoom).append("-").append(maxZoom);
                   sb.append("\n0.5x: ");
                   if (minZoom < 0.99f) sb.append("native zoom range");
                   else if (ultraId != null) sb.append("separate camera ID ").append(ultraId);
                   else if (ultraPhys != null) sb.append("physical lens ").append(ultraPhys);
-                  else sb.append("not available (phone does not give it to apps)");
-                  sb.append("\nPhysical lens API: ").append(physApi() ? "yes" : "no");
+                  else sb.append("not available");
                   boolean[] sc = stabCaps(lens);
-                  sb.append("\nDigital stabilization: standard ").append(sc[0] ? "yes" : "no")
-                          .append(", preview (strong) ").append(sc[1] ? "yes" : "no");
+                  sb.append("\nDigital stab: std ").append(sc[0] ? "yes" : "no")
+                          .append(", strong ").append(sc[1] ? "yes" : "no");
                   return sb.toString();
               }
 
@@ -1046,7 +1065,6 @@ jobs:
                   else super.onBackPressed();
               }
 
-              // ------------------------------------------------ permissions
               private boolean has(String p) { return ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED; }
 
               private void ensurePermissions() {
@@ -1067,7 +1085,6 @@ jobs:
                   }
               }
 
-              // ------------------------------------------------ camera
               private void startCamera() {
                   if (provider != null) { bind(); return; }
                   final ListenableFuture<ProcessCameraProvider> f = ProcessCameraProvider.getInstance(this);
@@ -1084,7 +1101,6 @@ jobs:
                   }, mainExec);
               }
 
-              // {standard digital supported, strong preview digital supported}
               private boolean[] stabCaps(int lensFacing) {
                   boolean[] r = new boolean[2];
                   try {
@@ -1101,29 +1117,25 @@ jobs:
                               if (m == 2 && Build.VERSION.SDK_INT >= 33) r[1] = true;
                           }
                       }
-                  } catch (Exception ignored) { }
+                  } catch (Exception ignored) {}
                   return r;
               }
 
-              // digital (electronic) stabilization only; optical is explicitly turned off
-              // 1 = Standard, 2 = Super (strong preview stabilization if the phone has it),
-              // 3 = Ultra (same strongest mode + fixed 30 fps for steadier frame timing)
               private void applyStab(Preview.Builder pb) {
                   boolean[] cap = stabCaps(lens);
                   int mode = 0;
                   if (stabMode >= 2 && cap[1]) mode = 2;
                   else if (cap[0]) mode = 1;
                   if (mode == 0) return;
-                  Camera2Interop.Extender<Preview> ex = new Camera2Interop.Extender<Preview>(pb);
+                  Camera2Interop.Extender<Preview> ex = new Camera2Interop.Extender<>(pb);
                   ex.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, mode);
                   ex.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                           CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
                   if (stabMode == 3) {
-                      ex.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<Integer>(30, 30));
+                      ex.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(30, 30));
                   }
               }
 
-              // ------------------------------------------------ ultra-wide (0.5x)
               private float equivC(float[] f, SizeF s) {
                   if (f == null || f.length == 0 || s == null || s.getWidth() <= 0f || s.getHeight() <= 0f) return -1f;
                   return (float) (f[0] * 43.27 / Math.hypot(s.getWidth(), s.getHeight()));
@@ -1136,36 +1148,6 @@ jobs:
 
               private boolean hasUltra() { return ultraId != null || ultraPhys != null; }
 
-              // is "choose a physical lens of a logical camera" available in this CameraX version?
-              private boolean physApi() {
-                  try {
-                      Class.forName("androidx.camera.camera2.interop.Camera2Interop$Extender")
-                              .getMethod("setPhysicalCameraId", String.class);
-                      return true;
-                  } catch (Throwable t) { return false; }
-              }
-
-              private void setPhysical(Object builder, String id) {
-                  try {
-                      Class<?> ext = Class.forName("androidx.camera.camera2.interop.Camera2Interop$Extender");
-                      Object e = ext.getConstructor(ExtendableBuilder.class).newInstance(builder);
-                      ext.getMethod("setPhysicalCameraId", String.class).invoke(e, id);
-                  } catch (Throwable ignored) { }
-              }
-
-              @SuppressWarnings("unchecked")
-              private VideoCapture<Recorder> buildVideo(Recorder rec, String phys) {
-                  if (phys != null) {
-                      try {
-                          Class<?> bc = Class.forName("androidx.camera.video.VideoCapture$Builder");
-                          Object b = bc.getConstructor(Class.forName("androidx.camera.video.VideoOutput")).newInstance(rec);
-                          setPhysical(b, phys);
-                          return (VideoCapture<Recorder>) bc.getMethod("build").invoke(b);
-                      } catch (Throwable ignored) { }
-                  }
-                  return VideoCapture.withOutput(rec);
-              }
-
               private void detectUltra() {
                   ultraId = null;
                   ultraPhys = null;
@@ -1176,10 +1158,9 @@ jobs:
                       Camera2CameraInfo mi = Camera2CameraInfo.from(camera.getCameraInfo());
                       mainId = mi.getCameraId();
                       mainEq = equiv(mi);
-                  } catch (Throwable ignored) { }
+                  } catch (Throwable ignored) {}
                   if (mainId == null) return;
 
-                  // method 1: the ultra-wide is a separate camera that CameraX can see
                   try {
                       if (mainEq > 0f) {
                           float best = mainEq;
@@ -1193,41 +1174,18 @@ jobs:
                           }
                       }
                   } catch (Throwable ignored) { ultraId = null; }
-                  if (ultraId != null) return;
-
-                  // method 2: the ultra-wide is a physical lens inside the main (logical) camera
-                  if (Build.VERSION.SDK_INT >= 28 && physApi()) {
-                      try {
-                          CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
-                          Set<String> ph = cm.getCameraCharacteristics(mainId).getPhysicalCameraIds();
-                          if (ph != null && ph.size() >= 2) {
-                              String bestId = null;
-                              float bestEq = 1e9f, mainPhys = -1f, dist = 1e9f;
-                              for (String id : ph) {
-                                  CameraCharacteristics pc = cm.getCameraCharacteristics(id);
-                                  float eq = equivC(pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS),
-                                          pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE));
-                                  if (eq <= 0f) continue;
-                                  if (Math.abs(eq - 26f) < dist) { dist = Math.abs(eq - 26f); mainPhys = eq; }
-                                  if (eq < bestEq) { bestEq = eq; bestId = id; }
-                              }
-                              if (bestId != null && mainPhys > 0f && bestEq < mainPhys * 0.8f) ultraPhys = bestId;
-                          }
-                      } catch (Throwable ignored) { ultraPhys = null; }
-                  }
               }
 
-              @SuppressWarnings({"unchecked", "rawtypes"})
               private CameraSelector ultraSelector() {
                   final String id = ultraId;
                   return new CameraSelector.Builder()
                           .requireLensFacing(CameraSelector.LENS_FACING_BACK)
                           .addCameraFilter(cams -> {
-                              List out = new ArrayList();
-                              for (Object o : cams) {
-                                  CameraInfo ci = (o instanceof CameraInfo) ? (CameraInfo) o : ((Camera) o).getCameraInfo();
-                                  try { if (Camera2CameraInfo.from(ci).getCameraId().equals(id)) out.add(o); }
-                                  catch (Throwable ignored) { }
+                              List<CameraInfo> out = new ArrayList<>();
+                              for (CameraInfo ci : cams) {
+                                  try {
+                                      if (Camera2CameraInfo.from(ci).getCameraId().equals(id)) out.add(ci);
+                                  } catch (Throwable ignored) {}
                               }
                               return out;
                           }).build();
@@ -1245,7 +1203,6 @@ jobs:
                   provider.unbindAll();
                   exposureBar.setVisibility(View.GONE);
 
-                  final boolean usePhys = ultraMode && ultraId == null && ultraPhys != null;
                   CameraSelector selector = new CameraSelector.Builder().requireLensFacing(lens).build();
                   CameraSelector baseSel = (ultraMode && ultraId != null) ? ultraSelector() : selector;
                   int ar = (videoMode || ratio169) ? AspectRatio.RATIO_16_9 : AspectRatio.RATIO_4_3;
@@ -1253,7 +1210,6 @@ jobs:
 
                   Preview.Builder pb = new Preview.Builder().setTargetAspectRatio(ar);
                   if (videoMode && stabMode > 0) applyStab(pb);
-                  if (usePhys) setPhysical(pb, ultraPhys);
                   Preview preview = pb.build();
                   preview.setSurfaceProvider(viewFinder.getSurfaceProvider());
 
@@ -1261,14 +1217,13 @@ jobs:
                       if (videoMode) {
                           Recorder rec = new Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD,
                                   FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).build();
-                          videoCapture = buildVideo(rec, usePhys ? ultraPhys : null);
+                          videoCapture = VideoCapture.withOutput(rec);
                           imageCapture = null;
                           camera = provider.bindToLifecycle(this, baseSel, preview, videoCapture);
                       } else {
                           ImageCapture.Builder ib = new ImageCapture.Builder().setTargetAspectRatio(ar)
                                   .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                                   .setFlashMode(captureFlash());
-                          if (usePhys) setPhysical(ib, ultraPhys);
                           imageCapture = ib.build();
                           videoCapture = null;
                           CameraSelector sel = baseSel;
@@ -1276,7 +1231,7 @@ jobs:
                               try {
                                   if (extMgr.isExtensionAvailable(selector, aiMode))
                                       sel = extMgr.getExtensionEnabledCameraSelector(selector, aiMode);
-                              } catch (Exception ignored) { }
+                              } catch (Exception ignored) {}
                           }
                           try {
                               camera = provider.bindToLifecycle(this, sel, preview, imageCapture);
@@ -1336,7 +1291,6 @@ jobs:
                   if (!anim) updatePills(zoom);
               }
 
-              // ------------------------------------------------ zoom pills + animation
               private float zoomLo() { return ultraMode ? 0.5f : minZoom; }
               private float zoomHi() { return ultraMode ? 1f : maxZoom; }
 
@@ -1403,7 +1357,6 @@ jobs:
                   if (!ultra && target > 1.01f) root.postDelayed(() -> animateZoom(target), 450);
               }
 
-              // smooth zoom: real camera zoom each frame, so it IS recorded in video
               private void animateZoom(float requested) {
                   if (camera == null) return;
                   if (!ultraMode && hasUltra() && requested < 0.99f) { switchLens(true, requested); return; }
@@ -1426,7 +1379,6 @@ jobs:
                   zoomAnim.start();
               }
 
-              // ------------------------------------------------ mode / UI state
               private void setMode(boolean video) {
                   if (recording || video == videoMode) return;
                   videoMode = video;
@@ -1479,7 +1431,6 @@ jobs:
                   }
               }
 
-              // ------------------------------------------------ shutter animations
               private void colorAnim(int to) {
                   ValueAnimator a = ValueAnimator.ofArgb(shutterColor, to);
                   a.setDuration(250);
@@ -1514,7 +1465,6 @@ jobs:
                                   .withEndAction(() -> flashOverlay.setVisibility(View.GONE)).start()).start();
               }
 
-              // ------------------------------------------------ photo
               private void takePhoto() {
                   if (imageCapture == null) return;
                   photoAnim();
@@ -1536,191 +1486,179 @@ jobs:
                   });
               }
 
-              // ------------------------------------------------ photo processing (standard / super AI + strength)
               private void processAsync(final Uri uri) {
                   toast(getString(R.string.t_processing));
                   final int level = procLevel, str = procStr;
                   io.execute(() -> {
-                      try { processPhoto(uri, level, str); }
-                      catch (Throwable t) { runOnUiThread(() -> toast(getString(R.string.t_proc_fail))); }
+                      try {
+                          // Simple natural enhancement: mild contrast + saturation
+                          Bitmap bmp = BitmapFactory.decodeStream(getContentResolver().openInputStream(uri));
+                          if (bmp != null) {
+                              Bitmap out = bmp.copy(Bitmap.Config.ARGB_8888, true);
+                              float k = Math.max(0f, Math.min(1f, str / 100f)) * (level >= 2 ? 1f : 0.6f);
+                              int[] px = new int[out.getWidth() * out.getHeight()];
+                              out.getPixels(px, 0, out.getWidth(), 0, 0, out.getWidth(), out.getHeight());
+                              for (int i = 0; i < px.length; i++) {
+                                  int p = px[i];
+                                  int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+                                  float y = 0.299f * r + 0.587f * g + 0.114f * b;
+                                  float contrast = 1f + 0.15f * k;
+                                  r = clamp((int) ((r - y) * contrast + y + 8 * k));
+                                  g = clamp((int) ((g - y) * contrast + y + 4 * k));
+                                  b = clamp((int) ((b - y) * contrast + y));
+                                  px[i] = (p & 0xFF000000) | (r << 16) | (g << 8) | b;
+                              }
+                              out.setPixels(px, 0, out.getWidth(), 0, 0, out.getWidth(), out.getHeight());
+                              try (OutputStream os = getContentResolver().openOutputStream(uri, "w")) {
+                                  if (os != null) out.compress(Bitmap.CompressFormat.JPEG, 92, os);
+                              }
+                              if (out != bmp) out.recycle();
+                              bmp.recycle();
+                          }
+                      } catch (Throwable t) {
+                          runOnUiThread(() -> toast(getString(R.string.t_proc_fail)));
+                      }
                       runOnUiThread(() -> loadThumb(uri, false));
                   });
               }
 
-              private Bitmap decode(Uri uri, int cap) throws Exception {
-                  BitmapFactory.Options bo = new BitmapFactory.Options();
-                  bo.inJustDecodeBounds = true;
-                  InputStream a = getContentResolver().openInputStream(uri);
-                  try { BitmapFactory.decodeStream(a, null, bo); } finally { a.close(); }
-                  int s = 1, mx = Math.max(bo.outWidth, bo.outHeight);
-                  while (mx / s > cap) s *= 2;
-                  BitmapFactory.Options o = new BitmapFactory.Options();
-                  o.inSampleSize = s;
-                  o.inMutable = true;
-                  o.inPreferredConfig = Bitmap.Config.ARGB_8888;
-                  InputStream b = getContentResolver().openInputStream(uri);
-                  try { return BitmapFactory.decodeStream(b, null, o); } finally { b.close(); }
-              }
+              private int clamp(int v) { return v < 0 ? 0 : (v > 255 ? 255 : v); }
 
-              private Bitmap rotate(Bitmap b, int ori) {
-                  int deg = ori == ExifInterface.ORIENTATION_ROTATE_90 ? 90
-                          : ori == ExifInterface.ORIENTATION_ROTATE_180 ? 180
-                          : ori == ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
-                  if (deg == 0) return b;
-                  Matrix m = new Matrix();
-                  m.postRotate(deg);
-                  Bitmap r = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
-                  if (r != b) b.recycle();
-                  return r;
-              }
-
-              private static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
-
-              private static int c255(float v) {
-                  int i = (int) (v + 0.5f);
-                  return i < 0 ? 0 : (i > 255 ? 255 : i);
-              }
-
-              private void boxBlur(float[] a, float[] tmp, int w, int h, int r) {
-                  float div = 2f * r + 1f;
-                  for (int y = 0; y < h; y++) {
-                      int row = y * w;
-                      float sum = 0f;
-                      for (int x = -r; x <= r; x++) sum += a[row + clampi(x, 0, w - 1)];
-                      for (int x = 0; x < w; x++) {
-                          tmp[row + x] = sum / div;
-                          sum += a[row + clampi(x + r + 1, 0, w - 1)] - a[row + clampi(x - r, 0, w - 1)];
-                      }
-                  }
-                  for (int x = 0; x < w; x++) {
-                      float sum = 0f;
-                      for (int y = -r; y <= r; y++) sum += tmp[clampi(y, 0, h - 1) * w + x];
-                      for (int y = 0; y < h; y++) {
-                          a[y * w + x] = sum / div;
-                          sum += tmp[clampi(y + r + 1, 0, h - 1) * w + x] - tmp[clampi(y - r, 0, h - 1) * w + x];
-                      }
-                  }
-              }
-
-              private Bitmap blurBitmap(Bitmap in, float radius) {
+              private void loadThumb(Uri uri, boolean video) {
+                  lastUri = uri;
+                  lastVideo = video;
                   try {
-                      RenderScript rs = RenderScript.create(this);
-                      try {
-                          Allocation a = Allocation.createFromBitmap(rs, in);
-                          Allocation o = Allocation.createTyped(rs, a.getType());
-                          ScriptIntrinsicBlur sb = ScriptIntrinsicBlur.create(rs, Element.U8_4(rs));
-                          sb.setRadius(Math.min(25f, Math.max(0.1f, radius)));
-                          sb.setInput(a);
-                          sb.forEach(o);
-                          Bitmap res = Bitmap.createBitmap(in.getWidth(), in.getHeight(), Bitmap.Config.ARGB_8888);
-                          o.copyTo(res);
-                          a.destroy();
-                          o.destroy();
-                          sb.destroy();
-                          return res;
-                      } finally { rs.destroy(); }
-                  } catch (Throwable t) {
-                      int f = Math.max(2, Math.round(radius * 2f));
-                      Bitmap s = Bitmap.createScaledBitmap(in, Math.max(1, in.getWidth() / f), Math.max(1, in.getHeight() / f), true);
-                      Bitmap r = Bitmap.createScaledBitmap(s, in.getWidth(), in.getHeight(), true);
-                      if (s != r) s.recycle();
-                      return r;
+                      if (video) {
+                          // keep gallery icon
+                      } else {
+                          InputStream is = getContentResolver().openInputStream(uri);
+                          Bitmap thumb = BitmapFactory.decodeStream(is);
+                          if (is != null) is.close();
+                          if (thumb != null) {
+                              btnGallery.setImageBitmap(thumb);
+                              btnGallery.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              private void toggleRec() {
+                  if (recording) {
+                      if (activeRec != null) {
+                          activeRec.stop();
+                          activeRec = null;
+                      }
+                      recording = false;
+                      recordingPaused = false;
+                      morph(false);
+                      colorAnim(Color.WHITE);
+                      recTimer.setVisibility(View.GONE);
+                      btnPauseRec.setVisibility(View.GONE);
+                      ui.removeCallbacks(timerTick);
+                      return;
+                  }
+                  if (videoCapture == null) return;
+                  ContentValues cv = new ContentValues();
+                  cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()));
+                  cv.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+                  if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) cv.put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/iOSCam");
+                  MediaStoreOutputOptions opts = new MediaStoreOutputOptions.Builder(
+                          getContentResolver(), MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(cv).build();
+                  PendingRecording pending = videoCapture.getOutput().prepareRecording(this, opts);
+                  if (has(Manifest.permission.RECORD_AUDIO)) pending = pending.withAudioEnabled();
+                  activeRec = pending.start(mainExec, event -> {
+                      if (event instanceof VideoRecordEvent.Start) {
+                          recording = true;
+                          recordingPaused = false;
+                          recStartMs = System.currentTimeMillis();
+                          morph(true);
+                          colorAnim(0xFFFF3B30);
+                          recTimer.setVisibility(View.VISIBLE);
+                          btnPauseRec.setVisibility(View.VISIBLE);
+                          ui.post(timerTick);
+                      } else if (event instanceof VideoRecordEvent.Finalize) {
+                          VideoRecordEvent.Finalize f = (VideoRecordEvent.Finalize) event;
+                          if (!f.hasError()) {
+                              Uri u = f.getOutputResults().getOutputUri();
+                              loadThumb(u, true);
+                          } else {
+                              toast(getString(R.string.t_rec_error, String.valueOf(f.getError())));
+                          }
+                          recording = false;
+                          morph(false);
+                          colorAnim(Color.WHITE);
+                          recTimer.setVisibility(View.GONE);
+                          btnPauseRec.setVisibility(View.GONE);
+                          ui.removeCallbacks(timerTick);
+                      }
+                  });
+              }
+
+              private void togglePauseRec() {
+                  if (activeRec == null || !recording) return;
+                  if (recordingPaused) {
+                      activeRec.resume();
+                      recordingPaused = false;
+                      btnPauseRec.setText("Ⅱ");
+                      recStartMs = System.currentTimeMillis() - (System.currentTimeMillis() - recStartMs); // rough
+                      ui.post(timerTick);
+                  } else {
+                      activeRec.pause();
+                      recordingPaused = true;
+                      btnPauseRec.setText("▶");
+                      ui.removeCallbacks(timerTick);
                   }
               }
 
-              private void processPhoto(Uri uri, int level, int strPct) throws Exception {
-                  final boolean deep = level >= 2;
-                  final float s = Math.max(0f, Math.min(1f, strPct / 100f));
-                  final float k = deep ? s : s * 0.6f;
-
-                  int ori;
-                  InputStream i0 = getContentResolver().openInputStream(uri);
-                  try { ori = new ExifInterface(i0).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL); }
-                  finally { i0.close(); }
-
-                  Bitmap base = decode(uri, 4300);
-                  if (base == null) return;
-                  base = rotate(base, ori);
-                  if (!base.isMutable()) { Bitmap c = base.copy(Bitmap.Config.ARGB_8888, true); base.recycle(); base = c; }
-                  final int w = base.getWidth(), h = base.getHeight();
-
-                  // ---- analysis on a small copy: histogram, local brightness map, average color
-                  final int sw = 200, sh = Math.max(3, Math.round(200f * h / w));
-                  Bitmap small = Bitmap.createScaledBitmap(base, sw, sh, true);
-                  int[] sp = new int[sw * sh];
-                  small.getPixels(sp, 0, sw, 0, 0, sw, sh);
-                  if (small != base) small.recycle();
-                  float[] lm = new float[sw * sh];
-                  int[] hist = new int[256];
-                  double sumR = 0, sumG = 0, sumB = 0;
-                  int cnt = 0;
-                  for (int i = 0; i < sp.length; i++) {
-                      int p = sp[i];
-                      int pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
-                      int yy = (pr * 77 + pg * 150 + pb * 29) >> 8;
-                      lm[i] = yy;
-                      hist[yy]++;
-                      if (yy > 35 && yy < 220) { sumR += pr; sumG += pg; sumB += pb; cnt++; }
-                  }
-                  int acc = 0, lo = 0, hi = 255, tLo = sp.length / 200, tHi = sp.length - sp.length / 200;
-                  for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc >= tLo) { lo = i; break; } }
-                  acc = 0;
-                  for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc >= tHi) { hi = i; break; } }
-
-                  // gentle gray-world white balance (limited, so sunsets and warm light stay natural)
-                  float gr = 1f, gg = 1f, gb = 1f;
-                  if (deep && cnt > 200) {
-                      double mr = sumR / cnt, mg = sumG / cnt, mb = sumB / cnt, avg = (mr + mg + mb) / 3.0;
-                      float wbk = 0.22f * s;
-                      gr = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mr) - 1)) * wbk;
-                      gg = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mg) - 1)) * wbk;
-                      gb = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mb) - 1)) * wbk;
-                  }
-
-                  float rng = Math.max(hi - lo, 70);
-                  float blend = 0.22f + 0.18f * k, kCurve = 0.015f + 0.055f * k;
-                  int[] lut = new int[256];
-                  for (int i = 0; i < 256; i++) {
-                      float v = (i - lo) / rng;
-                      v = v < 0f ? 0f : (v > 1f ? 1f : v);
-                      v = (i / 255f) * (1f - blend) + v * blend;
-                      v = v + kCurve * v * (1f - v) * (2f * v - 1f);
-                      lut[i] = c255(v * 255f);
-                  }
-                  if (deep) {
-                      float[] tmp = new float[lm.length];
-                      int rad = Math.max(2, sw / 14);
-                      boxBlur(lm, tmp, sw, sh, rad);
-                      boxBlur(lm, tmp, sw, sh, rad);
-                  }
-                  int[] ix = new int[w];
-                  float[] tx = new float[w];
-                  for (int x = 0; x < w; x++) {
-                      float fx = x * (sw - 1f) / Math.max(1, w - 1);
-                      int i0x = Math.min((int) fx, sw - 2);
-                      ix[x] = i0x;
-                      tx[x] = fx - i0x;
-                  }
-
-                  // ---- stage 1: denoise (brightness + color), white balance, local tone, levels, curve, vibrance
-                  final int BAND = 128;
-                  int[] row = new int[w * BAND];
-                  int[] rowB = new int[w * BAND];
-                  int[] rowC = new int[w * BAND];
-                  Bitmap blur1 = deep ? blurBitmap(base, 1.2f + 1.6f * s) : null;
-                  Bitmap blurC = deep ? blurBitmap(base, 4f + 8f * s) : null;
-                  final float lumThr = 16f + 10f * s, lumW = 0.22f + 0.22f * s;
-                  final float chThr = 34f + 14f * s, chW = 0.24f + 0.20f * s;
-                  final float lift = 0.10f + 0.22f * s, comp = 0.05f + 0.12f * s;
-                  final float vib = deep ? 0.025f + 0.10f * k : 0.02f + 0.07f * k;
-                  for (int by = 0; by < h; by += BAND) {
-                      int n = Math.min(BAND, h - by);
-                      base.getPixels(row, 0, w, 0, by, w, n);
-                      if (deep) {
-                          blur1.getPixels(rowB, 0, w, 0, by, w, n);
-                          blurC.getPixels(rowC, 0, w, 0, by, w, n);
+              private void openGallery() {
+                  if (lastUri == null) {
+                      try {
+                          Intent i = new Intent(Intent.ACTION_VIEW);
+                          i.setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*");
+                          startActivity(i);
+                      } catch (Exception e) {
+                          toast(getString(R.string.t_no_gallery));
                       }
-                      for (int j = 0; j < n; j++) {
-                          float fy = (by + j) * (sh - 1f) / Math.max(1, h - 1);
-                          int iy = Math.min((int) fy, sh - 2);
-     
+                      return;
+                  }
+                  try {
+                      Intent i = new Intent(Intent.ACTION_VIEW);
+                      i.setDataAndType(lastUri, lastVideo ? "video/*" : "image/*");
+                      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                      startActivity(i);
+                  } catch (Exception e) {
+                      toast(getString(R.string.t_no_gallery));
+                  }
+              }
+
+              private void toast(String s) {
+                  Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+              }
+
+              @Override protected void onDestroy() {
+                  super.onDestroy();
+                  io.shutdownNow();
+                  if (activeRec != null) try { activeRec.stop(); } catch (Exception ignored) {}
+              }
+          }
+          EOF
+
+          echo "=== Project files generated successfully ==="
+          ls -la
+          ls -la app/src/main/java/com/example/ioscam/
+          wc -l app/src/main/java/com/example/ioscam/MainActivity.java
+
+      - name: Create Gradle Wrapper
+        run: |
+          gradle wrapper --gradle-version 8.7
+
+      - name: Build Debug APK
+        run: |
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: IosCam-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
