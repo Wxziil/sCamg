@@ -1,55 +1,47 @@
-name: Build Native APK
+
+name: Build iOS Camera APK
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      ANDROID_HOME: ${{ github.workspace }}/android-sdk
-      ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
-
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
 
-      - name: Setup Android SDK (reliable)
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
         run: |
-          mkdir -p $ANDROID_HOME/cmdline-tools
-          curl -sL -o cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-          unzip -q cmdline-tools.zip -d $ANDROID_HOME/cmdline-tools
-          mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest
-          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
-          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Generate Android Project Files
+      - name: Generate Android project
+        shell: bash
         run: |
-          set -e
           mkdir -p app/src/main/java/com/example/ioscam
-          mkdir -p app/src/main/res/layout
-          mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
-          mkdir -p app/src/main/res/values-ru
-          mkdir -p app/src/main/res/mipmap-anydpi-v26
-          mkdir -p app/src/main/res/mipmap-anydpi-v24
 
-          cat > settings.gradle << 'EOF'
+          cat > settings.gradle <<'EOF'
           pluginManagement {
               repositories {
                   google()
@@ -68,20 +60,19 @@ jobs:
           include ':app'
           EOF
 
-          cat > gradle.properties << 'EOF'
-          android.useAndroidX=true
-          android.nonTransitiveRClass=true
-          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
-          org.gradle.parallel=true
-          EOF
-
-          cat > build.gradle << 'EOF'
+          cat > build.gradle <<'EOF'
           plugins {
               id 'com.android.application' version '8.5.2' apply false
           }
           EOF
 
-          cat > app/build.gradle << 'EOF'
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
           plugins {
               id 'com.android.application'
           }
@@ -91,313 +82,593 @@ jobs:
               compileSdk 34
 
               defaultConfig {
-                  applicationId "com.example.ioscam"
+                  applicationId 'com.example.ioscam'
                   minSdk 24
                   targetSdk 34
                   versionCode 1
-                  versionName "1.0"
+                  versionName '1.0'
               }
 
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
               }
-
-              buildTypes {
-                  release {
-                      minifyEnabled false
-                  }
-              }
           }
 
           dependencies {
               implementation 'androidx.appcompat:appcompat:1.7.0'
-              implementation 'androidx.lifecycle:lifecycle-livedata:2.8.4'
               implementation 'androidx.camera:camera-core:1.3.4'
               implementation 'androidx.camera:camera-camera2:1.3.4'
               implementation 'androidx.camera:camera-lifecycle:1.3.4'
               implementation 'androidx.camera:camera-view:1.3.4'
               implementation 'androidx.camera:camera-video:1.3.4'
-              implementation 'androidx.camera:camera-extensions:1.3.4'
-              implementation 'com.google.guava:guava:31.1-android'
           }
           EOF
 
-          cat > app/src/main/AndroidManifest.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#0A84FF</item>
+                  <item name="android:windowLightStatusBar">false</item>
+                  <item name="android:statusBarColor">#000000</item>
+                  <item name="android:navigationBarColor">#000000</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.CAMERA" />
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-              <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+
+              <uses-feature
+                  android:name="android.hardware.camera.any"
+                  android:required="false"/>
+
               <application
                   android:allowBackup="true"
-                  android:largeHeap="true"
-                  android:icon="@mipmap/ic_launcher"
-                  android:label="@string/app_name"
-                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  android:label="iOS Camera"
+                  android:theme="@style/AppTheme"
+                  android:largeHeap="true">
+
                   <activity
                       android:name=".MainActivity"
-                      android:exported="true"
-                      android:screenOrientation="portrait">
+                      android:screenOrientation="portrait"
+                      android:exported="true">
+
                       <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
+
                   </activity>
               </application>
           </manifest>
           EOF
 
-          cat > app/src/main/res/values/strings.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">iOS Camera</string>
-              <string name="photo">PHOTO</string>
-              <string name="video">VIDEO</string>
-              <string name="settings_title">Settings</string>
-              <string name="lang_title">Language</string>
-              <string name="zoom_title">Zoom buttons</string>
-              <string name="zoom_hint">1x is always shown. Other buttons appear only if your camera supports them.</string>
-              <string name="stab_title">Digital stabilization (video)</string>
-              <string name="stab_hint">Digital only. Super/Ultra are strongest and crop a bit. Ultra locks 30 fps. If preview goes black use Standard.</string>
-              <string name="off">Off</string>
-              <string name="stab_std">Standard</string>
-              <string name="stab_super">Super (strongest)</string>
-              <string name="stab_ultra">Ultra (maximum)</string>
-              <string name="ai_title">Photo: phone AI mode</string>
-              <string name="ai_hint">Built-in AI modes. Only supported modes are listed.</string>
-              <string name="ai_auto">Auto (AI)</string>
-              <string name="ai_hdr">HDR</string>
-              <string name="ai_night">Night</string>
-              <string name="ai_face">Face retouch</string>
-              <string name="proc_title">Natural photo enhancement</string>
-              <string name="proc_hint">Subtle noise cleanup, light & white balance, natural color. Avoids heavy HDR and oversaturation.</string>
-              <string name="proc_std">Natural (fast)</string>
-              <string name="proc_super">Natural+ (more detail)</string>
-              <string name="proc_str_title">Enhancement strength</string>
-              <string name="proc_str_hint">20–35 looks most natural. Higher = stronger correction.</string>
-              <string name="info_title">Camera info</string>
-              <string name="info_hint">Shows which cameras the phone exposes to apps. Useful if 0.5x is missing.</string>
-              <string name="t_video_916">Video is always 9:16</string>
-              <string name="t_no_flash">No flash on this camera</string>
-              <string name="t_stab_std_unsup">Standard stabilization is not supported</string>
-              <string name="t_stab_super_on">Super stabilization on</string>
-              <string name="t_stab_super_fb">Super not supported, using standard</string>
-              <string name="t_stab_ultra_on">Ultra stabilization on</string>
-              <string name="t_stab_ultra_fb">Ultra not supported, using standard</string>
-              <string name="t_stab_none">Digital stabilization is not supported</string>
-              <string name="t_cam_perm">Camera permission is required</string>
-              <string name="t_cam_error">Camera error: %1$s</string>
-              <string name="t_cant_start">Cannot start camera: %1$s</string>
-              <string name="t_ai_unavail">AI mode unavailable, using normal</string>
-              <string name="t_ultra_fail">Ultra-wide camera cannot be opened</string>
-              <string name="t_no_switch">Cannot switch lens while recording</string>
-              <string name="t_photo_error">Photo error: %1$s</string>
-              <string name="t_processing">Processing photo...</string>
-              <string name="t_proc_fail">Processing failed, original kept</string>
-              <string name="t_rec_error">Recording error: %1$s</string>
-              <string name="t_no_gallery">No gallery app found</string>
-          </resources>
+          cat > app/src/main/java/com/example/ioscam/MainActivity.java <<'EOF'
+          package com.example.ioscam;
+
+          import android.Manifest;
+          import android.content.ContentValues;
+          import android.content.pm.PackageManager;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.os.Build;
+          import android.provider.MediaStore;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.FrameLayout;
+          import android.widget.TextView;
+          import android.widget.Toast;
+
+          import androidx.appcompat.app.AppCompatActivity;
+          import androidx.camera.core.Camera;
+          import androidx.camera.core.CameraSelector;
+          import androidx.camera.core.ImageCapture;
+          import androidx.camera.core.ImageCaptureException;
+          import androidx.camera.core.Preview;
+          import androidx.camera.lifecycle.ProcessCameraProvider;
+          import androidx.camera.video.MediaStoreOutputOptions;
+          import androidx.camera.video.PendingRecording;
+          import androidx.camera.video.Quality;
+          import androidx.camera.video.QualitySelector;
+          import androidx.camera.video.Recorder;
+          import androidx.camera.video.Recording;
+          import androidx.camera.video.VideoCapture;
+          import androidx.camera.video.VideoRecordEvent;
+          import androidx.camera.view.PreviewView;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+
+          import com.google.common.util.concurrent.ListenableFuture;
+
+          import java.text.SimpleDateFormat;
+          import java.util.Date;
+          import java.util.Locale;
+          import java.util.concurrent.ExecutionException;
+
+          public class MainActivity extends AppCompatActivity {
+
+              private PreviewView previewView;
+              private ImageCapture imageCapture;
+              private VideoCapture<Recorder> videoCapture;
+              private Recording recording;
+              private Camera camera;
+              private ProcessCameraProvider cameraProvider;
+
+              private boolean frontCamera = false;
+              private boolean videoMode = false;
+              private boolean flashOn = false;
+              private int zoomLevel = 1;
+
+              private Button photoButton;
+              private Button videoButton;
+              private Button captureButton;
+              private Button flashButton;
+              private Button switchButton;
+              private Button zoomButton;
+
+              private static final int PERMISSION_REQUEST = 100;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  getWindow().setStatusBarColor(Color.BLACK);
+                  getWindow().setNavigationBarColor(Color.BLACK);
+
+                  createInterface();
+
+                  if (hasPermissions()) {
+                      startCamera();
+                  } else {
+                      ActivityCompat.requestPermissions(
+                          this,
+                          new String[]{
+                              Manifest.permission.CAMERA,
+                              Manifest.permission.RECORD_AUDIO
+                          },
+                          PERMISSION_REQUEST
+                      );
+                  }
+              }
+
+              private boolean hasPermissions() {
+                  return ContextCompat.checkSelfPermission(
+                      this, Manifest.permission.CAMERA
+                  ) == PackageManager.PERMISSION_GRANTED;
+              }
+
+              private void createInterface() {
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(Color.BLACK);
+
+                  FrameLayout previewContainer = new FrameLayout(this);
+
+                  previewView = new PreviewView(this);
+                  previewView.setImplementationMode(
+                      PreviewView.ImplementationMode.COMPATIBLE
+                  );
+                  previewView.setScaleType(
+                      PreviewView.ScaleType.FILL_CENTER
+                  );
+
+                  previewContainer.addView(
+                      previewView,
+                      new FrameLayout.LayoutParams(-1, -1)
+                  );
+
+                  LinearLayout top = new LinearLayout(this);
+                  top.setGravity(Gravity.CENTER);
+                  top.setOrientation(LinearLayout.HORIZONTAL);
+                  top.setPadding(8, 12, 8, 12);
+
+                  flashButton = makeButton("FLASH OFF");
+                  switchButton = makeButton("FLIP");
+                  zoomButton = makeButton("1x");
+                  
+                  top.addView(flashButton);
+                  top.addView(zoomButton);
+                  top.addView(switchButton);
+
+                  FrameLayout.LayoutParams topParams =
+                      new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+
+                  previewContainer.addView(top, topParams);
+
+                  LinearLayout bottom = new LinearLayout(this);
+                  bottom.setOrientation(LinearLayout.VERTICAL);
+                  bottom.setGravity(Gravity.CENTER);
+                  bottom.setPadding(8, 12, 8, 20);
+                  bottom.setBackgroundColor(Color.BLACK);
+
+                  LinearLayout modes = new LinearLayout(this);
+                  modes.setGravity(Gravity.CENTER);
+
+                  photoButton = makeButton("PHOTO");
+                  videoButton = makeButton("VIDEO");
+
+                  modes.addView(photoButton);
+                  modes.addView(videoButton);
+
+                  captureButton = makeButton("●");
+                  captureButton.setTextSize(34);
+                  captureButton.setTextColor(Color.WHITE);
+
+                  Button galleryButton = makeButton("GALLERY");
+
+                  bottom.addView(modes);
+                  bottom.addView(captureButton);
+                  bottom.addView(galleryButton);
+
+                  root.addView(
+                      previewContainer,
+                      new LinearLayout.LayoutParams(-1, 0, 1)
+                  );
+
+                  root.addView(
+                      bottom,
+                      new LinearLayout.LayoutParams(-1, -2)
+                  );
+
+                  setContentView(root);
+
+                  photoButton.setOnClickListener(v -> {
+                      videoMode = false;
+                      updateModes();
+                  });
+
+                  videoButton.setOnClickListener(v -> {
+                      videoMode = true;
+                      updateModes();
+                  });
+
+                  captureButton.setOnClickListener(v -> {
+                      if (videoMode) {
+                          toggleRecording();
+                      } else {
+                          takePhoto();
+                      }
+                  });
+
+                  flashButton.setOnClickListener(v -> {
+                      flashOn = !flashOn;
+                      updateFlash();
+                  });
+
+                  switchButton.setOnClickListener(v -> {
+                      if (recording != null) {
+                          toast("Stop recording first");
+                          return;
+                      }
+
+                      frontCamera = !frontCamera;
+                      startCamera();
+                  });
+
+                  zoomButton.setOnClickListener(v -> {
+                      zoomLevel++;
+                      if (zoomLevel > 3) zoomLevel = 1;
+                      applyZoom();
+                  });
+
+                  galleryButton.setOnClickListener(v -> {
+                      android.content.Intent intent =
+                          new android.content.Intent(
+                              android.content.Intent.ACTION_VIEW
+                          );
+
+                      intent.setType("image/*");
+                      intent.setAction(
+                          android.content.Intent.ACTION_VIEW
+                      );
+
+                      try {
+                          startActivity(intent);
+                      } catch (Exception e) {
+                          toast("Gallery unavailable");
+                      }
+                  });
+
+                  updateModes();
+              }
+
+              private Button makeButton(String text) {
+                  Button button = new Button(this);
+                  button.setText(text);
+                  button.setTextColor(Color.WHITE);
+                  button.setBackgroundTintList(
+                      android.content.res.ColorStateList.valueOf(
+                          Color.rgb(35, 35, 35)
+                      )
+                  );
+                  return button;
+              }
+
+              private void updateModes() {
+                  photoButton.setTextColor(
+                      videoMode ? Color.GRAY : Color.CYAN
+                  );
+                  videoButton.setTextColor(
+                      videoMode ? Color.CYAN : Color.GRAY
+                  );
+
+                  if (recording == null) {
+                      captureButton.setText(videoMode ? "●" : "📷");
+                  }
+              }
+
+              private void startCamera() {
+
+                  ListenableFuture<ProcessCameraProvider> future =
+                      ProcessCameraProvider.getInstance(this);
+
+                  future.addListener(() -> {
+                      try {
+                          cameraProvider = future.get();
+                          bindCamera();
+                      } catch (ExecutionException |
+                               InterruptedException e) {
+                          toast("Camera error: " + e.getMessage());
+                      }
+                  }, ContextCompat.getMainExecutor(this));
+              }
+
+              private void bindCamera() {
+
+                  if (cameraProvider == null) return;
+
+                  cameraProvider.unbindAll();
+
+                  Preview preview = new Preview.Builder().build();
+                  preview.setSurfaceProvider(
+                      previewView.getSurfaceProvider()
+                  );
+
+                  imageCapture = new ImageCapture.Builder()
+                      .setCaptureMode(
+                          ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                      )
+                      .build();
+
+                  Recorder recorder = new Recorder.Builder()
+                      .setQualitySelector(
+                          QualitySelector.from(Quality.HD)
+                      )
+                      .build();
+
+                  videoCapture = VideoCapture.withOutput(recorder);
+
+                  CameraSelector selector = frontCamera
+                      ? CameraSelector.DEFAULT_FRONT_CAMERA
+                      : CameraSelector.DEFAULT_BACK_CAMERA;
+
+                  try {
+                      camera = cameraProvider.bindToLifecycle(
+                          this,
+                          selector,
+                          preview,
+                          imageCapture,
+                          videoCapture
+                      );
+
+                      updateFlash();
+                      applyZoom();
+
+                  } catch (Exception e) {
+                      toast("Cannot open camera: " + e.getMessage());
+                  }
+              }
+
+              private void updateFlash() {
+                  if (camera != null && !frontCamera) {
+                      camera.getCameraControl().enableTorch(flashOn);
+                  }
+
+                  if (flashButton != null) {
+                      flashButton.setText(
+                          flashOn ? "FLASH ON" : "FLASH OFF"
+                      );
+                  }
+
+                  if (imageCapture != null) {
+                      imageCapture.setFlashMode(
+                          flashOn
+                              ? ImageCapture.FLASH_MODE_ON
+                              : ImageCapture.FLASH_MODE_OFF
+                      );
+                  }
+              }
+
+              private void applyZoom() {
+                  if (camera == null) return;
+
+                  float[] levels = {1f, 2f, 3f};
+
+                  camera.getCameraControl().setZoomRatio(
+                      levels[zoomLevel - 1]
+                  );
+
+                  zoomButton.setText(zoomLevel + "x");
+              }
+
+              private String fileName(String prefix) {
+                  return prefix + "_" +
+                      new SimpleDateFormat(
+                          "yyyyMMdd_HHmmss",
+                          Locale.US
+                      ).format(new Date());
+              }
+
+              private void takePhoto() {
+
+                  if (imageCapture == null) return;
+
+                  ContentValues values = new ContentValues();
+                  values.put(
+                      MediaStore.MediaColumns.DISPLAY_NAME,
+                      fileName("iOSCamera") + ".jpg"
+                  );
+                  values.put(
+                      MediaStore.MediaColumns.MIME_TYPE,
+                      "image/jpeg"
+                  );
+
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      values.put(
+                          MediaStore.Images.Media.RELATIVE_PATH,
+                          "Pictures/iOSCamera"
+                      );
+                  }
+
+                  ImageCapture.OutputFileOptions options =
+                      new ImageCapture.OutputFileOptions.Builder(
+                          getContentResolver(),
+                          MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                          values
+                      ).build();
+
+                  imageCapture.takePicture(
+                      options,
+                      ContextCompat.getMainExecutor(this),
+                      new ImageCapture.OnImageSavedCallback() {
+
+                          @Override
+                          public void onImageSaved(
+                              ImageCapture.OutputFileResults result
+                          ) {
+                              toast("Photo saved!");
+                          }
+
+                          @Override
+                          public void onError(
+                              ImageCaptureException exception
+                          ) {
+                              toast("Photo error: " +
+                                  exception.getMessage());
+                          }
+                      }
+                  );
+              }
+
+              private void toggleRecording() {
+
+                  if (recording != null) {
+                      recording.stop();
+                      recording = null;
+                      captureButton.setText("●");
+                      return;
+                  }
+
+                  if (videoCapture == null) return;
+
+                  ContentValues values = new ContentValues();
+                  values.put(
+                      MediaStore.MediaColumns.DISPLAY_NAME,
+                      fileName("iOSVideo") + ".mp4"
+                  );
+                  values.put(
+                      MediaStore.MediaColumns.MIME_TYPE,
+                      "video/mp4"
+                  );
+
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      values.put(
+                          MediaStore.Video.Media.RELATIVE_PATH,
+                          "Movies/iOSCamera"
+                      );
+                  }
+
+                  MediaStoreOutputOptions output =
+                      new MediaStoreOutputOptions.Builder(
+                          getContentResolver(),
+                          MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                      )
+                      .setContentValues(values)
+                      .build();
+
+                  PendingRecording pending =
+                      videoCapture.getOutput().prepareRecording(
+                          this,
+                          output
+                      );
+
+                  if (ContextCompat.checkSelfPermission(
+                      this,
+                      Manifest.permission.RECORD_AUDIO
+                  ) == PackageManager.PERMISSION_GRANTED) {
+                      pending = pending.withAudioEnabled();
+                  }
+
+                  recording = pending.start(
+                      ContextCompat.getMainExecutor(this),
+                      event -> {
+                          if (event instanceof VideoRecordEvent.Start) {
+                              captureButton.setText("STOP");
+                              toast("Recording started");
+                          }
+
+                          if (event instanceof VideoRecordEvent.Finalize) {
+                              VideoRecordEvent.Finalize result =
+                                  (VideoRecordEvent.Finalize) event;
+
+                              recording = null;
+                              captureButton.setText("●");
+
+                              if (result.hasError()) {
+                                  toast("Recording error");
+                              } else {
+                                  toast("Video saved!");
+                              }
+                          }
+                      }
+                  );
+              }
+
+              private void toast(String message) {
+                  Toast.makeText(
+                      this,
+                      message,
+                      Toast.LENGTH_SHORT
+                  ).show();
+              }
+
+              @Override
+              public void onRequestPermissionsResult(
+                  int requestCode,
+                  String[] permissions,
+                  int[] grantResults
+              ) {
+                  super.onRequestPermissionsResult(
+                      requestCode, permissions, grantResults
+                  );
+
+                  if (requestCode == PERMISSION_REQUEST) {
+                      if (hasPermissions()) {
+                          startCamera();
+                      } else {
+                          toast("Camera permission required");
+                      }
+                  }
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (recording != null) {
+                      recording.stop();
+                      recording = null;
+                  }
+                  super.onDestroy();
+              }
+          }
           EOF
-
-          cat > app/src/main/res/values-ru/strings.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <string name="app_name">iOS Камера</string>
-              <string name="photo">ФОТО</string>
-              <string name="video">ВИДЕО</string>
-              <string name="settings_title">Настройки</string>
-              <string name="lang_title">Язык</string>
-              <string name="zoom_title">Кнопки зума</string>
-              <string name="zoom_hint">1x есть всегда. Остальные появятся, только если камера поддерживает.</string>
-              <string name="stab_title">Цифровая стабилизация (видео)</string>
-              <string name="stab_hint">Только цифровая. «Супер» и «Ультра» сильнее и немного кадрируют. «Ультра» фиксирует 30 fps. Если превью чёрное — выберите «Стандарт».</string>
-              <string name="off">Выкл</string>
-              <string name="stab_std">Стандарт</string>
-              <string name="stab_super">Супер (сильнейшая)</string>
-              <string name="stab_ultra">Ультра (максимум)</string>
-              <string name="ai_title">Фото: AI-режим телефона</string>
-              <string name="ai_hint">Встроенные AI-режимы. Показаны только поддерживаемые.</string>
-              <string name="ai_auto">Авто (AI)</string>
-              <string name="ai_hdr">HDR</string>
-              <string name="ai_night">Ночь</string>
-              <string name="ai_face">Ретушь лица</string>
-              <string name="proc_title">Естественное улучшение фото</string>
-              <string name="proc_hint">Мягкое удаление шума, баланс света и белого, естественные цвета. Без жёсткого HDR и перенасыщения.</string>
-              <string name="proc_std">Естественно (быстро)</string>
-              <string name="proc_super">Естественно+ (больше деталей)</string>
-              <string name="proc_str_title">Сила улучшения</string>
-              <string name="proc_str_hint">Для естественного вида лучше 20–35. Выше — более заметная коррекция.</string>
-              <string name="info_title">Информация о камерах</string>
-              <string name="info_hint">Показывает, какие камеры телефон отдаёт приложениям. Полезно, если нет 0.5x.</string>
-              <string name="t_video_916">Видео всегда 9:16</string>
-              <string name="t_no_flash">На этой камере нет вспышки</string>
-              <string name="t_stab_std_unsup">Стандартная стабилизация не поддерживается</string>
-              <string name="t_stab_super_on">Супер-стабилизация включена</string>
-              <string name="t_stab_super_fb">Супер не поддерживается, включена стандартная</string>
-              <string name="t_stab_ultra_on">Ультра-стабилизация включена</string>
-              <string name="t_stab_ultra_fb">Уровень «Ультра» не поддерживается, включена стандартная</string>
-              <string name="t_stab_none">Цифровая стабилизация не поддерживается</string>
-              <string name="t_cam_perm">Нужно разрешение на камеру</string>
-              <string name="t_cam_error">Ошибка камеры: %1$s</string>
-              <string name="t_cant_start">Не удалось запустить камеру: %1$s</string>
-              <string name="t_ai_unavail">AI-режим недоступен, включён обычный</string>
-              <string name="t_ultra_fail">Не удалось открыть сверхширокую камеру</string>
-              <string name="t_no_switch">Нельзя переключить объектив во время записи</string>
-              <string name="t_photo_error">Ошибка фото: %1$s</string>
-              <string name="t_processing">Обработка фото...</string>
-              <string name="t_proc_fail">Не удалось обработать, оставлен оригинал</string>
-              <string name="t_rec_error">Ошибка записи: %1$s</string>
-              <string name="t_no_gallery">Не найдено приложение галереи</string>
-          </resources>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_launcher_bg.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-              <gradient android:angle="315" android:startColor="#3A3A3C" android:endColor="#0B0B0D" />
-          </shape>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_launcher_fg.xml << 'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp" android:height="108dp"
-              android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#F2F2F7" android:pathData="M45,42 l3,-6 h12 l3,6 z" />
-              <path android:fillColor="#F2F2F7" android:pathData="M38,42 h32 a8,8 0 0 1 8,8 v16 a8,8 0 0 1 -8,8 h-32 a8,8 0 0 1 -8,-8 v-16 a8,8 0 0 1 8,-8 z" />
-              <path android:fillColor="#1C1C1E" android:pathData="M42,58 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0 z" />
-              <path android:fillColor="#3A3A3C" android:pathData="M45,58 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 z" />
-              <path android:fillColor="#0A84FF" android:pathData="M48,58 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0 z" />
-              <path android:fillColor="#B3FFFFFF" android:pathData="M49.7,55.5 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0 z" />
-              <path android:fillColor="#FF9F0A" android:pathData="M69,47 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 z" />
-          </vector>
-          EOF
-
-          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@drawable/ic_launcher_bg" />
-              <foreground android:drawable="@drawable/ic_launcher_fg" />
-          </adaptive-icon>
-          EOF
-
-          cat > app/src/main/res/mipmap-anydpi-v24/ic_launcher.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item android:drawable="@drawable/ic_launcher_bg" />
-              <item android:drawable="@drawable/ic_launcher_fg" />
-          </layer-list>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_settings.xml << 'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-              <path android:fillColor="#FFFFFF" android:pathData="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z" />
-          </vector>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_flash.xml << 'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-              <path android:fillColor="#FFFFFF" android:pathData="M7,2v11h3v9l7,-12h-4l4,-8z" />
-          </vector>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_flip.xml << 'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-              <path android:fillColor="#FFFFFF" android:pathData="M12,6v3l4,-4l-4,-4v3c-4.42,0 -8,3.58 -8,8c0,1.57 0.46,3.03 1.24,4.26L6.7,14.8c-0.45,-0.83 -0.7,-1.79 -0.7,-2.8c0,-3.31 2.69,-6 6,-6zM18.76,7.74L17.3,9.2c0.44,0.84 0.7,1.79 0.7,2.8c0,3.31 -2.69,6 -6,6v-3l-4,4l4,4v-3c4.42,0 8,-3.58 8,-8c0,-1.57 -0.46,-3.03 -1.24,-4.26z" />
-          </vector>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_gallery.xml << 'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-              <path android:fillColor="#FFFFFF" android:pathData="M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z" />
-          </vector>
-          EOF
-
-          cat > app/src/main/res/layout/activity_main.xml << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-              android:id="@+id/root"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent"
-              android:background="#000000">
-
-              <androidx.camera.view.PreviewView
-                  android:id="@+id/viewFinder"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent" />
-
-              <View android:id="@+id/focusRing" android:layout_width="70dp" android:layout_height="70dp" android:visibility="gone" />
-              <View android:id="@+id/flashOverlay" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#FFFFFF" android:visibility="gone" />
-
-              <TextView
-                  android:id="@+id/recTimer"
-                  android:layout_width="wrap_content"
-                  android:layout_height="wrap_content"
-                  android:layout_gravity="top|center_horizontal"
-                  android:layout_marginTop="68dp"
-                  android:paddingLeft="12dp" android:paddingRight="12dp"
-                  android:paddingTop="3dp" android:paddingBottom="3dp"
-                  android:text="00:00"
-                  android:textColor="#FFFFFF"
-                  android:textSize="15sp"
-                  android:textStyle="bold"
-                  android:visibility="gone" />
-
-              <LinearLayout
-                  android:layout_width="wrap_content"
-                  android:layout_height="44dp"
-                  android:layout_gravity="top|center_horizontal"
-                  android:layout_marginTop="12dp"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal">
-                  <ImageView android:id="@+id/btnSettings" android:layout_width="44dp" android:layout_height="44dp" android:padding="11dp" android:src="@drawable/ic_settings" />
-                  <FrameLayout android:id="@+id/btnFlash" android:layout_width="44dp" android:layout_height="44dp" android:layout_marginLeft="10dp">
-                      <ImageView android:id="@+id/ivFlash" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:src="@drawable/ic_flash" />
-                      <TextView android:id="@+id/tvFlashA" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:layout_marginLeft="15dp" android:layout_marginTop="13dp" android:text="A" android:textColor="#FFFFFF" android:textSize="10sp" android:textStyle="bold" />
-                  </FrameLayout>
-                  <FrameLayout android:id="@+id/btnRatio" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginLeft="10dp">
-                      <TextView android:id="@+id/tvRatio" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:paddingLeft="16dp" android:paddingRight="16dp" android:text="3:4" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" />
-                  </FrameLayout>
-              </LinearLayout>
-
-              <LinearLayout
-                  android:id="@+id/exposureBar"
-                  android:layout_width="match_parent"
-                  android:layout_height="44dp"
-                  android:layout_gravity="top"
-                  android:gravity="center_vertical"
-                  android:orientation="horizontal"
-                  android:paddingLeft="36dp" android:paddingRight="36dp"
-                  android:visibility="gone">
-                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="-" android:textColor="#FFFFFF" android:textSize="26sp" android:textStyle="bold" />
-                  <SeekBar android:id="@+id/exposureSeek" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:max="12" android:paddingLeft="14dp" android:paddingRight="14dp" android:progress="6" />
-                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+" android:textColor="#FFFFFF" android:textSize="26sp" android:textStyle="bold" />
-              </LinearLayout>
-
-              <LinearLayout
-                  android:id="@+id/zoomBar"
-                  android:layout_width="wrap_content"
-                  android:layout_height="56dp"
-                  android:layout_gravity="top|center_horizontal"
-                  android:gravity="center"
-                  android:orientation="horizontal"
-                  android:paddingLeft="6dp" android:paddingRight="6dp" />
-
-              <LinearLayout
-                  android:id="@+id/bottomPanel"
-                  android:layout_width="match_parent"
-                  android:layout_height="190dp"
-                  android:layout_gravity="bottom"
-                  android:background="#000000"
-                  android:orientation="vertical">
-
-                  <LinearLayout android:id="@+id/modeRow" android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center" android:orientation="horizontal">
-                      <TextView android:id="@+id/tvPhoto" android:layout_width="wrap_content" android:layout_height
 
       - name: Build Debug APK
         run: |
@@ -405,9 +676,8 @@ jobs:
 
       - name: Verify APK
         run: |
-          echo "Searching for APK..."
-          find app/build/outputs/apk -type f -name "*.apk" -print
           test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
