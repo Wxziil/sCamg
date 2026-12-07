@@ -132,9 +132,11 @@ jobs:
               <string name="ai_night">Night</string>
               <string name="ai_face">Face retouch</string>
               <string name="proc_title">Photo processing</string>
-              <string name="proc_hint">Runs after each shot and replaces the original. Super AI: noise reduction, shadow and highlight recovery, vivid colors, sharpening. Slower, up to about 12 MP.</string>
+              <string name="proc_hint">Runs after each shot and replaces the original. Super AI: noise reduction (luma and color), shadow and highlight recovery, white balance fix, clarity, vivid colors, sharpening. Slower, up to about 12 MP.</string>
               <string name="proc_std">Standard (fast)</string>
               <string name="proc_super">Super AI (best quality)</string>
+              <string name="proc_str_title">AI strength</string>
+              <string name="proc_str_hint">How strongly the photo is edited. 30 = natural, 70 = rich, 100 = maximum.</string>
               <string name="info_title">Camera info</string>
               <string name="info_hint">Shows which cameras your phone gives to apps. Useful if 0.5x is missing.</string>
               <string name="t_video_916">Video is always 9:16</string>
@@ -179,9 +181,11 @@ jobs:
               <string name="ai_night">Ночь</string>
               <string name="ai_face">Ретушь лица</string>
               <string name="proc_title">Обработка фото</string>
-              <string name="proc_hint">Запускается после каждого снимка и заменяет оригинал. Супер AI: шумоподавление, вытягивание теней и света, яркие цвета, резкость. Дольше, до примерно 12 Мп.</string>
+              <string name="proc_hint">Запускается после каждого снимка и заменяет оригинал. Супер AI: шумоподавление (яркость и цвет), вытягивание теней и света, коррекция баланса белого, чёткость, яркие цвета, резкость. Дольше, до примерно 12 Мп.</string>
               <string name="proc_std">Стандарт (быстро)</string>
               <string name="proc_super">Супер AI (лучшее качество)</string>
+              <string name="proc_str_title">Сила AI</string>
+              <string name="proc_str_hint">Насколько сильно правится фото. 30 = естественно, 70 = насыщенно, 100 = максимум.</string>
               <string name="info_title">Информация о камерах</string>
               <string name="info_hint">Показывает, какие камеры телефон отдаёт приложениям. Полезно, если нет 0.5x.</string>
               <string name="t_video_916">Видео всегда 9:16</string>
@@ -450,6 +454,7 @@ jobs:
           import androidx.camera.core.CameraInfo;
           import androidx.camera.core.CameraSelector;
           import androidx.camera.core.ExposureState;
+          import androidx.camera.core.ExtendableBuilder;
           import androidx.camera.core.FocusMeteringAction;
           import androidx.camera.core.ImageCapture;
           import androidx.camera.core.ImageCaptureException;
@@ -521,11 +526,12 @@ jobs:
               private LiveData<ZoomState> zoomLive;
 
               private boolean videoMode, ratio169, recording, hasFlash, videoTorch, dirty, ultraMode;
-              private int stabMode, procLevel, photoFlash = 1;
+              private int stabMode, procLevel, procStr = 70, photoFlash = 1;
               private int aiMode = ExtensionMode.NONE;
               private int lens = CameraSelector.LENS_FACING_BACK;
               private int expLo, expHi, expIdx;
-              private String ultraId;
+              private String ultraId;     // ultra-wide as a separate camera ID
+              private String ultraPhys;   // ultra-wide as a physical lens of the main (logical) camera
 
               // zoom is always the DISPLAYED zoom (0.5 on ultra-wide, 1.0 on main, ...)
               private float zoom = 1f, minZoom = 1f, maxZoom = 1f;
@@ -584,6 +590,7 @@ jobs:
                   stabMode = prefs.getInt("stabMode", 0);
                   aiMode = prefs.getInt("ai", ExtensionMode.NONE);
                   procLevel = prefs.getInt("proc", 0);
+                  procStr = prefs.getInt("procStr", 70);
 
                   root = findViewById(R.id.root);
                   viewFinder = findViewById(R.id.viewFinder);
@@ -690,6 +697,7 @@ jobs:
                               ? CameraSelector.LENS_FACING_FRONT : CameraSelector.LENS_FACING_BACK;
                       ultraMode = false;
                       ultraId = null;
+                      ultraPhys = null;
                       zoom = 1f;
                       bindFade();
                   });
@@ -895,6 +903,24 @@ jobs:
                               prefs.edit().putInt("proc", v).apply();
                           });
 
+                  section(list, R.string.proc_str_title, R.string.proc_str_hint);
+                  final TextView strVal = label(procStr + "%", 18, Color.WHITE, true, 10);
+                  list.addView(strVal);
+                  SeekBar strBar = new SeekBar(this);
+                  strBar.setMax(100);
+                  strBar.setProgress(procStr);
+                  strBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                      @Override public void onProgressChanged(SeekBar sb, int p, boolean fromUser) {
+                          procStr = p;
+                          strVal.setText(p + "%");
+                      }
+                      @Override public void onStartTrackingTouch(SeekBar sb) { }
+                      @Override public void onStopTrackingTouch(SeekBar sb) {
+                          prefs.edit().putInt("procStr", procStr).apply();
+                      }
+                  });
+                  list.addView(strBar, new LinearLayout.LayoutParams(MATCH, dp(44)));
+
                   section(list, R.string.info_title, R.string.info_hint);
                   tvCamInfo = label("", 12, 0xCCFFFFFF, false, 8);
                   tvCamInfo.setTypeface(Typeface.MONOSPACE);
@@ -937,15 +963,26 @@ jobs:
                           SizeF s = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
                           sb.append("ID ").append(id).append(": ")
                                   .append(f == null ? "?" : (f == CameraCharacteristics.LENS_FACING_BACK ? "back" : (f == CameraCharacteristics.LENS_FACING_FRONT ? "front" : "ext")));
-                          if (fl != null && fl.length > 0 && s != null && s.getWidth() > 0)
-                              sb.append(", ~").append(Math.round(fl[0] * 43.27 / Math.hypot(s.getWidth(), s.getHeight()))).append("mm");
+                          float eq = equivC(fl, s);
+                          if (eq > 0f) sb.append(", ~").append(Math.round(eq)).append("mm");
                           if (Build.VERSION.SDK_INT >= 30) {
                               Range<Float> zr = c.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                               if (zr != null) sb.append(", zoom ").append(zr.getLower()).append("-").append(zr.getUpper());
                           }
                           if (Build.VERSION.SDK_INT >= 28) {
                               Set<String> ph = c.getPhysicalCameraIds();
-                              if (ph != null && !ph.isEmpty()) sb.append(", physical ").append(ph);
+                              if (ph != null && !ph.isEmpty()) {
+                                  sb.append(", physical ").append(ph).append(" [");
+                                  for (String pid : ph) {
+                                      try {
+                                          CameraCharacteristics pc = cm.getCameraCharacteristics(pid);
+                                          float pe = equivC(pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS),
+                                                  pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE));
+                                          sb.append(pid).append("=").append(Math.round(pe)).append("mm ");
+                                      } catch (Throwable ignored) { }
+                                  }
+                                  sb.append("]");
+                              }
                           }
                           sb.append("\n");
                       }
@@ -957,8 +994,13 @@ jobs:
                               sb.append(Camera2CameraInfo.from(ci).getCameraId()).append(' ');
                       } catch (Throwable ignored) { }
                   }
-                  sb.append("\nUltra-wide: ").append(ultraId == null ? "not found" : "ID " + ultraId);
                   sb.append("\nZoom: ").append(minZoom).append("-").append(maxZoom);
+                  sb.append("\n0.5x: ");
+                  if (minZoom < 0.99f) sb.append("native zoom range");
+                  else if (ultraId != null) sb.append("separate camera ID ").append(ultraId);
+                  else if (ultraPhys != null) sb.append("physical lens ").append(ultraPhys);
+                  else sb.append("not available (phone does not give it to apps)");
+                  sb.append("\nPhysical lens API: ").append(physApi() ? "yes" : "no");
                   return sb.toString();
               }
 
@@ -1056,30 +1098,98 @@ jobs:
                           CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
               }
 
-              private float equiv(Camera2CameraInfo ci) {
-                  float[] f = ci.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
-                  SizeF s = ci.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+              // ------------------------------------------------ ultra-wide (0.5x)
+              private float equivC(float[] f, SizeF s) {
                   if (f == null || f.length == 0 || s == null || s.getWidth() <= 0f || s.getHeight() <= 0f) return -1f;
                   return (float) (f[0] * 43.27 / Math.hypot(s.getWidth(), s.getHeight()));
               }
 
+              private float equiv(Camera2CameraInfo ci) {
+                  return equivC(ci.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS),
+                          ci.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE));
+              }
+
+              private boolean hasUltra() { return ultraId != null || ultraPhys != null; }
+
+              // is "choose a physical lens of a logical camera" available in this CameraX version?
+              private boolean physApi() {
+                  try {
+                      Class.forName("androidx.camera.camera2.interop.Camera2Interop$Extender")
+                              .getMethod("setPhysicalCameraId", String.class);
+                      return true;
+                  } catch (Throwable t) { return false; }
+              }
+
+              private void setPhysical(Object builder, String id) {
+                  try {
+                      Class<?> ext = Class.forName("androidx.camera.camera2.interop.Camera2Interop$Extender");
+                      Object e = ext.getConstructor(ExtendableBuilder.class).newInstance(builder);
+                      ext.getMethod("setPhysicalCameraId", String.class).invoke(e, id);
+                  } catch (Throwable ignored) { }
+              }
+
+              @SuppressWarnings("unchecked")
+              private VideoCapture<Recorder> buildVideo(Recorder rec, String phys) {
+                  if (phys != null) {
+                      try {
+                          Class<?> bc = Class.forName("androidx.camera.video.VideoCapture$Builder");
+                          Object b = bc.getConstructor(Class.forName("androidx.camera.video.VideoOutput")).newInstance(rec);
+                          setPhysical(b, phys);
+                          return (VideoCapture<Recorder>) bc.getMethod("build").invoke(b);
+                      } catch (Throwable ignored) { }
+                  }
+                  return VideoCapture.withOutput(rec);
+              }
+
               private void detectUltra() {
                   ultraId = null;
-                  if (lens != CameraSelector.LENS_FACING_BACK || camera == null || provider == null) return;
+                  ultraPhys = null;
+                  if (lens != CameraSelector.LENS_FACING_BACK || camera == null || provider == null || minZoom < 0.99f) return;
+                  String mainId = null;
+                  float mainEq = -1f;
                   try {
                       Camera2CameraInfo mi = Camera2CameraInfo.from(camera.getCameraInfo());
-                      String mainId = mi.getCameraId();
-                      float mainEq = equiv(mi), best = mainEq;
-                      if (mainEq <= 0f) return;
-                      for (CameraInfo ci : provider.getAvailableCameraInfos()) {
-                          Camera2CameraInfo c2 = Camera2CameraInfo.from(ci);
-                          String id = c2.getCameraId();
-                          Integer f = c2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING);
-                          if (id.equals(mainId) || f == null || f != CameraCharacteristics.LENS_FACING_BACK) continue;
-                          float eq = equiv(c2);
-                          if (eq > 0f && eq < mainEq * 0.8f && eq < best) { best = eq; ultraId = id; }
+                      mainId = mi.getCameraId();
+                      mainEq = equiv(mi);
+                  } catch (Throwable ignored) { }
+                  if (mainId == null) return;
+
+                  // method 1: the ultra-wide is a separate camera that CameraX can see
+                  try {
+                      if (mainEq > 0f) {
+                          float best = mainEq;
+                          for (CameraInfo ci : provider.getAvailableCameraInfos()) {
+                              Camera2CameraInfo c2 = Camera2CameraInfo.from(ci);
+                              String id = c2.getCameraId();
+                              Integer f = c2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING);
+                              if (id.equals(mainId) || f == null || f != CameraCharacteristics.LENS_FACING_BACK) continue;
+                              float eq = equiv(c2);
+                              if (eq > 0f && eq < mainEq * 0.8f && eq < best) { best = eq; ultraId = id; }
+                          }
                       }
                   } catch (Throwable ignored) { ultraId = null; }
+                  if (ultraId != null) return;
+
+                  // method 2: the ultra-wide is a physical lens inside the main (logical) camera
+                  if (Build.VERSION.SDK_INT >= 28 && physApi()) {
+                      try {
+                          CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+                          Set<String> ph = cm.getCameraCharacteristics(mainId).getPhysicalCameraIds();
+                          if (ph != null && ph.size() >= 2) {
+                              String bestId = null;
+                              float bestEq = 1e9f, mainPhys = -1f, dist = 1e9f;
+                              for (String id : ph) {
+                                  CameraCharacteristics pc = cm.getCameraCharacteristics(id);
+                                  float eq = equivC(pc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS),
+                                          pc.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE));
+                                  if (eq <= 0f) continue;
+                                  if (Math.abs(eq - 26f) < dist) { dist = Math.abs(eq - 26f); mainPhys = eq; }
+                                  if (eq < bestEq) { bestEq = eq; bestId = id; }
+                              }
+                              if (bestId != null && mainPhys > 0f && bestEq < mainPhys * 0.8f) ultraPhys = bestId;
+                          }
+                      } catch (Throwable ignored) { ultraPhys = null; }
+                  }
               }
 
               @SuppressWarnings({"unchecked", "rawtypes"})
@@ -1110,6 +1220,7 @@ jobs:
                   provider.unbindAll();
                   exposureBar.setVisibility(View.GONE);
 
+                  final boolean usePhys = ultraMode && ultraId == null && ultraPhys != null;
                   CameraSelector selector = new CameraSelector.Builder().requireLensFacing(lens).build();
                   CameraSelector baseSel = (ultraMode && ultraId != null) ? ultraSelector() : selector;
                   int ar = (videoMode || ratio169) ? AspectRatio.RATIO_16_9 : AspectRatio.RATIO_4_3;
@@ -1117,6 +1228,7 @@ jobs:
 
                   Preview.Builder pb = new Preview.Builder().setTargetAspectRatio(ar);
                   if (videoMode && stabMode > 0) applyStab(pb);
+                  if (usePhys) setPhysical(pb, ultraPhys);
                   Preview preview = pb.build();
                   preview.setSurfaceProvider(viewFinder.getSurfaceProvider());
 
@@ -1124,13 +1236,15 @@ jobs:
                       if (videoMode) {
                           Recorder rec = new Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD,
                                   FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).build();
-                          videoCapture = VideoCapture.withOutput(rec);
+                          videoCapture = buildVideo(rec, usePhys ? ultraPhys : null);
                           imageCapture = null;
                           camera = provider.bindToLifecycle(this, baseSel, preview, videoCapture);
                       } else {
-                          imageCapture = new ImageCapture.Builder().setTargetAspectRatio(ar)
+                          ImageCapture.Builder ib = new ImageCapture.Builder().setTargetAspectRatio(ar)
                                   .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                  .setFlashMode(captureFlash()).build();
+                                  .setFlashMode(captureFlash());
+                          if (usePhys) setPhysical(ib, ultraPhys);
+                          imageCapture = ib.build();
                           videoCapture = null;
                           CameraSelector sel = baseSel;
                           if (!ultraMode && aiMode != ExtensionMode.NONE && extMgr != null) {
@@ -1152,6 +1266,7 @@ jobs:
                       if (ultraMode) {
                           ultraMode = false;
                           ultraId = null;
+                          ultraPhys = null;
                           zoom = 1f;
                           toast(getString(R.string.t_ultra_fail));
                           bind();
@@ -1161,18 +1276,18 @@ jobs:
                       return;
                   }
 
-                  if (!ultraMode) detectUltra();
                   hasFlash = camera.getCameraInfo().hasFlashUnit();
                   if (videoMode) camera.getCameraControl().enableTorch(hasFlash && videoTorch);
                   updateFlashUi();
 
                   zoomLive = camera.getCameraInfo().getZoomState();
                   ZoomState zs = zoomLive.getValue();
+                  if (zs != null && !ultraMode) { minZoom = zs.getMinZoomRatio(); maxZoom = zs.getMaxZoomRatio(); }
+                  if (!ultraMode) detectUltra();
                   if (zs != null) {
                       float ratio = ultraMode ? keep * 2f : keep;
                       if (ratio != 1f && ratio >= zs.getMinZoomRatio() && ratio <= zs.getMaxZoomRatio())
                           camera.getCameraControl().setZoomRatio(ratio);
-                      if (!ultraMode) { minZoom = zs.getMinZoomRatio(); maxZoom = zs.getMaxZoomRatio(); }
                   }
                   if (!ultraMode) rebuildPills();
                   updatePills(zoom);
@@ -1219,7 +1334,7 @@ jobs:
                   for (float l : EXTRA) if (prefs.getBoolean("z_" + l, l == 0.5f || l == 2f)) all.add(l);
                   Collections.sort(all);
                   for (final float l : all) {
-                      if (l < 1f) { if (ultraId == null && l < minZoom - 0.01f) continue; }
+                      if (l < 1f) { if (!hasUltra() && l < minZoom - 0.01f) continue; }
                       else if (l != 1f && l > maxZoom + 0.01f) continue;
                       TextView t = new TextView(this);
                       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38));
@@ -1266,7 +1381,7 @@ jobs:
               // smooth zoom: real camera zoom each frame, so it IS recorded in video
               private void animateZoom(float requested) {
                   if (camera == null) return;
-                  if (!ultraMode && ultraId != null && requested < 0.99f) { switchLens(true, requested); return; }
+                  if (!ultraMode && hasUltra() && requested < 0.99f) { switchLens(true, requested); return; }
                   if (ultraMode && requested > 0.99f) { switchLens(false, requested); return; }
                   final float target = Math.max(zoomLo(), Math.min(zoomHi(), requested));
                   final float from = zoom;
@@ -1396,12 +1511,12 @@ jobs:
                   });
               }
 
-              // ------------------------------------------------ photo processing (standard / super AI)
+              // ------------------------------------------------ photo processing (standard / super AI + strength)
               private void processAsync(final Uri uri) {
                   toast(getString(R.string.t_processing));
-                  final int level = procLevel;
+                  final int level = procLevel, str = procStr;
                   io.execute(() -> {
-                      try { processPhoto(uri, level); }
+                      try { processPhoto(uri, level, str); }
                       catch (Throwable t) { runOnUiThread(() -> toast(getString(R.string.t_proc_fail))); }
                       runOnUiThread(() -> loadThumb(uri, false));
                   });
@@ -1488,8 +1603,11 @@ jobs:
                   }
               }
 
-              private void processPhoto(Uri uri, int level) throws Exception {
+              private void processPhoto(Uri uri, int level, int strPct) throws Exception {
                   final boolean deep = level >= 2;
+                  final float s = Math.max(0f, Math.min(1f, strPct / 100f));
+                  final float k = deep ? s : s * 0.6f;
+
                   int ori;
                   InputStream i0 = getContentResolver().openInputStream(uri);
                   try { ori = new ExifInterface(i0).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL); }
@@ -1501,7 +1619,7 @@ jobs:
                   if (!base.isMutable()) { Bitmap c = base.copy(Bitmap.Config.ARGB_8888, true); base.recycle(); base = c; }
                   final int w = base.getWidth(), h = base.getHeight();
 
-                  // analysis on a small copy: histogram + local brightness map
+                  // ---- analysis on a small copy: histogram, local brightness map, average color
                   final int sw = 200, sh = Math.max(3, Math.round(200f * h / w));
                   Bitmap small = Bitmap.createScaledBitmap(base, sw, sh, true);
                   int[] sp = new int[sw * sh];
@@ -1509,18 +1627,33 @@ jobs:
                   if (small != base) small.recycle();
                   float[] lm = new float[sw * sh];
                   int[] hist = new int[256];
+                  double sumR = 0, sumG = 0, sumB = 0;
+                  int cnt = 0;
                   for (int i = 0; i < sp.length; i++) {
                       int p = sp[i];
-                      int yy = (((p >> 16) & 255) * 77 + ((p >> 8) & 255) * 150 + (p & 255) * 29) >> 8;
+                      int pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
+                      int yy = (pr * 77 + pg * 150 + pb * 29) >> 8;
                       lm[i] = yy;
                       hist[yy]++;
+                      if (yy > 35 && yy < 220) { sumR += pr; sumG += pg; sumB += pb; cnt++; }
                   }
                   int acc = 0, lo = 0, hi = 255, tLo = sp.length / 200, tHi = sp.length - sp.length / 200;
                   for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc >= tLo) { lo = i; break; } }
                   acc = 0;
                   for (int i = 0; i < 256; i++) { acc += hist[i]; if (acc >= tHi) { hi = i; break; } }
+
+                  // gentle gray-world white balance (limited, so sunsets and warm light stay natural)
+                  float gr = 1f, gg = 1f, gb = 1f;
+                  if (deep && cnt > 200) {
+                      double mr = sumR / cnt, mg = sumG / cnt, mb = sumB / cnt, avg = (mr + mg + mb) / 3.0;
+                      float wbk = 0.55f * s;
+                      gr = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mr) - 1)) * wbk;
+                      gg = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mg) - 1)) * wbk;
+                      gb = 1f + (float) Math.max(-0.08, Math.min(0.08, avg / Math.max(1, mb) - 1)) * wbk;
+                  }
+
                   float rng = Math.max(hi - lo, 70);
-                  float blend = deep ? 0.9f : 0.8f, kCurve = deep ? 0.30f : 0.18f;
+                  float blend = 0.5f + 0.45f * k, kCurve = 0.08f + 0.30f * k;
                   int[] lut = new int[256];
                   for (int i = 0; i < 256; i++) {
                       float v = (i - lo) / rng;
@@ -1544,18 +1677,26 @@ jobs:
                       tx[x] = fx - i0x;
                   }
 
-                  // stage 1: noise reduction, local tone (shadows/highlights), levels, curve, vibrance
+                  // ---- stage 1: denoise (brightness + color), white balance, local tone, levels, curve, vibrance
                   final int BAND = 128;
                   int[] row = new int[w * BAND];
                   int[] rowB = new int[w * BAND];
-                  Bitmap blur1 = deep ? blurBitmap(base, 1.8f) : null;
-                  float vib = deep ? 0.40f : 0.22f;
-                  for (int y0 = 0; y0 < h; y0 += BAND) {
-                      int n = Math.min(BAND, h - y0);
-                      base.getPixels(row, 0, w, 0, y0, w, n);
-                      if (blur1 != null) blur1.getPixels(rowB, 0, w, 0, y0, w, n);
+                  int[] rowC = new int[w * BAND];
+                  Bitmap blur1 = deep ? blurBitmap(base, 1.2f + 1.6f * s) : null;
+                  Bitmap blurC = deep ? blurBitmap(base, 4f + 8f * s) : null;
+                  final float lumThr = 12f + 16f * s, lumW = 0.45f + 0.45f * s;
+                  final float chThr = 30f + 20f * s, chW = 0.55f + 0.40f * s;
+                  final float lift = 0.35f + 0.75f * s, comp = 0.10f + 0.25f * s;
+                  final float vib = deep ? 0.12f + 0.45f * k : 0.10f + 0.35f * k;
+                  for (int by = 0; by < h; by += BAND) {
+                      int n = Math.min(BAND, h - by);
+                      base.getPixels(row, 0, w, 0, by, w, n);
+                      if (deep) {
+                          blur1.getPixels(rowB, 0, w, 0, by, w, n);
+                          blurC.getPixels(rowC, 0, w, 0, by, w, n);
+                      }
                       for (int j = 0; j < n; j++) {
-                          float fy = (y0 + j) * (sh - 1f) / Math.max(1, h - 1);
+                          float fy = (by + j) * (sh - 1f) / Math.max(1, h - 1);
                           int iy = Math.min((int) fy, sh - 2);
                           float ty = fy - iy;
                           int o0 = iy * sw, o1 = (iy + 1) * sw, ro = j * w;
@@ -1563,186 +1704,33 @@ jobs:
                               int p = row[ro + x];
                               float r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
                               if (deep) {
+                                  float yo = 0.299f * r + 0.587f * g + 0.114f * b;
+                                  // brightness denoise (only in flat areas, edges are kept)
                                   int q = rowB[ro + x];
                                   float qr = (q >> 16) & 255, qg = (q >> 8) & 255, qb = q & 255;
-                                  float dl = Math.abs((0.299f * r + 0.587f * g + 0.114f * b) - (0.299f * qr + 0.587f * qg + 0.114f * qb));
-                                  float wgt = 1f - dl / 20f;
-                                  wgt = (wgt < 0f ? 0f : wgt) * 0.8f;
-                                  r += (qr - r) * wgt;
-                                  g += (qg - g) * wgt;
-                                  b += (qb - b) * wgt;
+                                  float yb = 0.299f * qr + 0.587f * qg + 0.114f * qb;
+                                  float wl = 1f - Math.abs(yo - yb) / lumThr;
+                                  wl = (wl < 0f ? 0f : wl) * lumW;
+                                  r += (qr - r) * wl;
+                                  g += (qg - g) * wl;
+                                  b += (qb - b) * wl;
+                                  float yd = 0.299f * r + 0.587f * g + 0.114f * b;
+                                  // color denoise (strong blur of chroma only)
+                                  int cq = rowC[ro + x];
+                                  float cr = (cq >> 16) & 255, cg = (cq >> 8) & 255, cb = cq & 255;
+                                  float yc = 0.299f * cr + 0.587f * cg + 0.114f * cb;
+                                  float wc = 1f - Math.abs(yo - yc) / chThr;
+                                  wc = (wc < 0f ? 0f : wc) * chW;
+                                  r = yd + (r - yd) * (1f - wc) + (cr - yc) * wc;
+                                  g = yd + (g - yd) * (1f - wc) + (cg - yc) * wc;
+                                  b = yd + (b - yd) * (1f - wc) + (cb - yc) * wc;
+                                  // white balance
+                                  r *= gr;
+                                  g *= gg;
+                                  b *= gb;
+                                  // local tone: lift shadows, calm highlights
                                   float lum = 0.299f * r + 0.587f * g + 0.114f * b;
                                   int xi = ix[x];
                                   float tX = tx[x];
                                   float a0 = lm[o0 + xi] * (1f - tX) + lm[o0 + xi + 1] * tX;
-                                  float a1 = lm[o1 + xi] * (1f - tX) + lm[o1 + xi + 1] * tX;
-                                  float L = a0 * (1f - ty) + a1 * ty;
-                                  float gain = 1f;
-                                  if (L < 115f) gain += 0.7f * ((115f - L) / 115f) * Math.max(0f, 1f - lum / 190f);
-                                  else if (L > 165f) gain -= 0.22f * ((L - 165f) / 90f);
-                                  r *= gain;
-                                  g *= gain;
-                                  b *= gain;
-                              }
-                              int ri = lut[c255(r)], gi = lut[c255(g)], bi = lut[c255(b)];
-                              float y2 = 0.299f * ri + 0.587f * gi + 0.114f * bi;
-                              int mx = Math.max(ri, Math.max(gi, bi)), mn = Math.min(ri, Math.min(gi, bi));
-                              float f = 1f + vib * (1f - (mx - mn) / 255f);
-                              row[ro + x] = 0xFF000000 | (c255(y2 + (ri - y2) * f) << 16) | (c255(y2 + (gi - y2) * f) << 8) | c255(y2 + (bi - y2) * f);
-                          }
-                      }
-                      base.setPixels(row, 0, w, 0, y0, w, n);
-                  }
-                  if (blur1 != null) blur1.recycle();
-
-                  // stage 2: sharpening on brightness only, limited to avoid halos
-                  Bitmap blur2 = blurBitmap(base, deep ? 2.4f : 1.8f);
-                  float amt = deep ? 0.95f : 0.6f, lim = deep ? 34f : 26f;
-                  int thr = deep ? 3 : 2;
-                  for (int y0 = 0; y0 < h; y0 += BAND) {
-                      int n = Math.min(BAND, h - y0);
-                      base.getPixels(row, 0, w, 0, y0, w, n);
-                      blur2.getPixels(rowB, 0, w, 0, y0, w, n);
-                      int cnt = n * w;
-                      for (int i = 0; i < cnt; i++) {
-                          int p = row[i], q = rowB[i];
-                          int pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
-                          int lp = (pr * 77 + pg * 150 + pb * 29) >> 8;
-                          int lq = (((q >> 16) & 255) * 77 + ((q >> 8) & 255) * 150 + (q & 255) * 29) >> 8;
-                          int d = lp - lq;
-                          if (d > thr || d < -thr) {
-                              float add = d * amt;
-                              if (add > lim) add = lim;
-                              if (add < -lim) add = -lim;
-                              row[i] = 0xFF000000 | (c255(pr + add) << 16) | (c255(pg + add) << 8) | c255(pb + add);
-                          }
-                      }
-                      base.setPixels(row, 0, w, 0, y0, w, n);
-                  }
-                  blur2.recycle();
-
-                  ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                  base.compress(Bitmap.CompressFormat.JPEG, 95, bos);
-                  base.recycle();
-                  OutputStream os = getContentResolver().openOutputStream(uri, "wt");
-                  if (os != null) {
-                      try { os.write(bos.toByteArray()); } finally { os.close(); }
-                  }
-              }
-
-              // ------------------------------------------------ video
-              private void toggleRec() {
-                  if (videoCapture == null) return;
-                  if (activeRec != null) { activeRec.stop(); return; }
-                  ContentValues cv = new ContentValues();
-                  cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()));
-                  if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) cv.put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/iOSCam");
-                  MediaStoreOutputOptions mo = new MediaStoreOutputOptions.Builder(
-                          getContentResolver(), MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(cv).build();
-                  PendingRecording pr = videoCapture.getOutput().prepareRecording(this, mo);
-                  if (has(Manifest.permission.RECORD_AUDIO)) pr = pr.withAudioEnabled();
-                  activeRec = pr.start(mainExec, this::onRecEvent);
-                  setRecUi(true);
-              }
-
-              private void onRecEvent(VideoRecordEvent e) {
-                  if (e instanceof VideoRecordEvent.Status) {
-                      long sec = e.getRecordingStats().getRecordedDurationNanos() / 1000000000L;
-                      recTimer.setText(String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60));
-                  } else if (e instanceof VideoRecordEvent.Finalize) {
-                      VideoRecordEvent.Finalize f = (VideoRecordEvent.Finalize) e;
-                      activeRec = null;
-                      setRecUi(false);
-                      if (!f.hasError()) loadThumb(f.getOutputResults().getOutputUri(), true);
-                      else toast(getString(R.string.t_rec_error, String.valueOf(f.getError())));
-                  }
-              }
-
-              private void setRecUi(boolean rec) {
-                  recording = rec;
-                  morph(rec);
-                  recTimer.setVisibility(rec ? View.VISIBLE : View.GONE);
-                  recTimer.setText("00:00");
-                  if (pulse != null) pulse.cancel();
-                  recTimer.setAlpha(1f);
-                  if (rec) {
-                      pulse = ObjectAnimator.ofFloat(recTimer, "alpha", 1f, 0.5f);
-                      pulse.setDuration(700);
-                      pulse.setRepeatCount(ValueAnimator.INFINITE);
-                      pulse.setRepeatMode(ValueAnimator.REVERSE);
-                      pulse.start();
-                  }
-                  float a = rec ? 0.3f : 1f;
-                  modeRow.setAlpha(a);
-                  btnFlip.setAlpha(a);
-                  btnSettings.setAlpha(a);
-                  btnRatio.setAlpha(rec ? 0.3f : (videoMode ? 0.4f : 1f));
-              }
-
-              @Override protected void onPause() {
-                  super.onPause();
-                  if (activeRec != null) activeRec.stop();
-              }
-
-              // ------------------------------------------------ gallery
-              private void loadThumb(final Uri uri, final boolean video) {
-                  lastUri = uri;
-                  lastVideo = video;
-                  new Thread(() -> {
-                      Bitmap bmp = null;
-                      try {
-                          if (video) {
-                              MediaMetadataRetriever mr = new MediaMetadataRetriever();
-                              mr.setDataSource(this, uri);
-                              bmp = mr.getFrameAtTime(0);
-                              mr.release();
-                          } else {
-                              BitmapFactory.Options o = new BitmapFactory.Options();
-                              o.inSampleSize = 8;
-                              InputStream is = getContentResolver().openInputStream(uri);
-                              bmp = BitmapFactory.decodeStream(is, null, o);
-                              is.close();
-                              InputStream is2 = getContentResolver().openInputStream(uri);
-                              int ori = new ExifInterface(is2).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-                              is2.close();
-                              if (bmp != null) bmp = rotate(bmp, ori);
-                          }
-                      } catch (Exception ignored) { }
-                      final Bitmap fb = bmp;
-                      if (fb != null) runOnUiThread(() -> { btnGallery.setPadding(0, 0, 0, 0); btnGallery.setImageBitmap(fb); });
-                  }).start();
-              }
-
-              private void openGallery() {
-                  try {
-                      Intent i;
-                      if (lastUri != null) {
-                          i = new Intent(Intent.ACTION_VIEW);
-                          i.setDataAndType(lastUri, lastVideo ? "video/*" : "image/*");
-                          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                      } else {
-                          i = new Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-                      }
-                      startActivity(i);
-                  } catch (Exception e) { toast(getString(R.string.t_no_gallery)); }
-              }
-
-              private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
-          }
-          EOF
-
-      - name: Build APK with Gradle
-        shell: bash
-        run: gradle assembleDebug --console=plain 2>&1 | tee build.log
-
-      - name: Show errors
-        if: failure()
-        shell: bash
-        run: grep -n -B1 -A4 "error:" build.log | head -60 || true
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: iOS-Camera-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+                                  float a1 = lm[o1 + 
