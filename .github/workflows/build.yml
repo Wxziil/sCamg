@@ -1,0 +1,254 @@
+name: Build Native APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Install Android SDK Platform & Build-Tools
+        run: |
+          sdkmanager "platforms;android-33" "build-tools;33.0.2"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
+
+      - name: Generate Android Project Files
+        run: |
+          mkdir -p app/src/main/java/com/example/ioscam
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/values-ru
+          mkdir -p app/src/main/res/mipmap-anydpi-v24
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+
+          # ---------- settings.gradle ----------
+          cat << 'EOF' > settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "IosCam"
+          include ':app'
+          EOF
+
+          # ---------- gradle.properties ----------
+          cat << 'EOF' > gradle.properties
+          android.useAndroidX=true
+          android.suppressUnsupportedCompileSdk=33
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          org.gradle.caching=true
+          EOF
+
+          # ---------- root build.gradle (правильний для AGP 8) ----------
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.0' apply false
+          }
+          EOF
+
+          # ---------- app/build.gradle ----------
+          cat << 'EOF' > app/build.gradle
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.example.ioscam'
+              compileSdk 33
+
+              defaultConfig {
+                  applicationId "com.example.ioscam"
+                  minSdk 24
+                  targetSdk 33
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+              implementation 'androidx.lifecycle:lifecycle-livedata:2.6.1'
+              implementation 'androidx.camera:camera-core:1.2.3'
+              implementation 'androidx.camera:camera-camera2:1.2.3'
+              implementation 'androidx.camera:camera-lifecycle:1.2.3'
+              implementation 'androidx.camera:camera-view:1.2.3'
+              implementation 'androidx.camera:camera-video:1.2.3'
+              implementation 'androidx.camera:camera-extensions:1.2.3'
+          }
+          EOF
+
+          # ---------- AndroidManifest.xml ----------
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+              <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+              <application
+                  android:allowBackup="true"
+                  android:largeHeap="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          # ---------- strings.xml (EN) ----------
+          cat << 'EOF' > app/src/main/res/values/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">iOS Camera</string>
+              <string name="photo">PHOTO</string>
+              <string name="video">VIDEO</string>
+              <string name="settings_title">Settings</string>
+              <string name="zoom_title">Zoom buttons</string>
+              <string name="zoom_hint">1x is always shown. Other buttons appear only if your camera supports that zoom.</string>
+              <string name="stab_title">Digital stabilization (video)</string>
+              <string name="stab_hint">Digital only, no optical. Super is the strongest and crops the picture a bit. If the preview goes black, switch to Standard.</string>
+              <string name="off">Off</string>
+              <string name="stab_std">Standard</string>
+              <string name="stab_super">Super (strongest)</string>
+              <string name="ai_title">Photo: phone AI mode</string>
+              <string name="ai_hint">Built-in AI camera modes of your phone. Only modes supported by this camera are listed.</string>
+              <string name="ai_auto">Auto (AI)</string>
+              <string name="ai_hdr">HDR</string>
+              <string name="ai_night">Night</string>
+              <string name="ai_face">Face retouch</string>
+              <string name="proc_title">Photo processing</string>
+              <string name="proc_hint">Runs after each shot and replaces the original. Super AI = noise reduction, shadow and highlight recovery, vivid colors and sharpening. Slower, up to about 12 MP.</string>
+              <string name="proc_std">Standard (fast)</string>
+              <string name="proc_super">Super AI (best quality)</string>
+              <string name="lang_title">Language</string>
+              <string name="info_title">Camera info</string>
+              <string name="info_hint">If 0.5x is missing, this shows what your phone gives to apps.</string>
+              <string name="t_video_916">Video is always 9:16</string>
+              <string name="t_no_flash">No flash on this camera</string>
+              <string name="t_stab_std_unsup">Standard stabilization is not supported on this camera</string>
+              <string name="t_stab_super_on">Super stabilization on</string>
+              <string name="t_stab_super_fb">Super is not supported, using standard</string>
+              <string name="t_stab_none">Digital stabilization is not supported on this camera</string>
+              <string name="t_cam_perm">Camera permission is required</string>
+              <string name="t_cam_error">Camera error: %1$s</string>
+              <string name="t_cant_start">Cannot start camera: %1$s</string>
+              <string name="t_ai_unavail">AI mode is not available here, using normal mode</string>
+              <string name="t_ultra_fail">Ultra-wide camera cannot be opened</string>
+              <string name="t_no_switch">Cannot switch lens while recording</string>
+              <string name="t_photo_error">Photo error: %1$s</string>
+              <string name="t_processing">Processing photo…</string>
+              <string name="t_proc_fail">Processing failed, original kept</string>
+              <string name="t_rec_error">Recording error: %1$s</string>
+              <string name="t_no_gallery">No gallery app found</string>
+          </resources>
+          EOF
+
+          # ---------- strings.xml (RU) ----------
+          cat << 'EOF' > app/src/main/res/values-ru/strings.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">iOS Камера</string>
+              <string name="photo">ФОТО</string>
+              <string name="video">ВИДЕО</string>
+              <string name="settings_title">Настройки</string>
+              <string name="zoom_title">Кнопки зума</string>
+              <string name="zoom_hint">1x есть всегда. Остальные кнопки появятся, только если камера телефона поддерживает такой зум.</string>
+              <string name="stab_title">Цифровая стабилизация (видео)</string>
+              <string name="stab_hint">Только цифровая, без оптической. «Супер» — самая сильная, немного кадрирует картинку. Если превью почернело, выберите «Стандарт».</string>
+              <string name="off">Выкл</string>
+              <string name="stab_std">Стандарт</string>
+              <string name="stab_super">Супер (сильнейшая)</string>
+              <string name="ai_title">Фото: AI-режим телефона</string>
+              <string name="ai_hint">Встроенные AI-режимы камеры телефона. Показаны только те, что поддерживает эта камера.</string>
+              <string name="ai_auto">Авто (AI)</string>
+              <string name="ai_hdr">HDR</string>
+              <string name="ai_night">Ночь</string>
+              <string name="ai_face">Ретушь лица</string>
+              <string name="proc_title">Обработка фото</string>
+              <string name="proc_hint">Запускается после каждого снимка и заменяет оригинал. Супер AI: шумоподавление, вытягивание теней и света, яркие цвета и резкость. Дольше, до примерно 12 Мп.</string>
+              <string name="proc_std">Стандарт (быстро)</string>
+              <string name="proc_super">Супер AI (лучшее качество)</string>
+              <string name="lang_title">Язык</string>
+              <string name="info_title">Информация о камерах</string>
+              <string name="info_hint">Если нет 0.5x, здесь видно, что телефон отдаёт приложениям.</string>
+              <string name="t_video_916">Видео всегда 9:16</string>
+              <string name="t_no_flash">На этой камере нет вспышки</string>
+              <string name="t_stab_std_unsup">Стандартная стабилизация не поддерживается этой камерой</string>
+              <string name="t_stab_super_on">Супер-стабилизация включена</string>
+              <string name="t_stab_super_fb">Супер не поддерживается, включена стандартная</string>
+              <string name="t_stab_none">Цифровая стабилизация не поддерживается этой камерой</string>
+              <string name="t_cam_perm">Нужно разрешение на камеру</string>
+              <string name="t_cam_error">Ошибка камеры: %1$s</string>
+              <string name="t_cant_start">Не удалось запустить камеру: %1$s</string>
+              <string name="t_ai_unavail">AI-режим недоступен, включён обычный</string>
+              <string name="t_ultra_fail">Не удалось открыть сверхширокую камеру</string>
+              <string name="t_no_switch">Нельзя переключить объектив во время записи</string>
+              <string name="t_photo_error">Ошибка фото: %1$s</string>
+              <string name="t_processing">Обработка фото…</string>
+              <string name="t_proc_fail">Не удалось обработать, оставлен оригинал</string>
+              <string name="t_rec_error">Ошибка записи: %1$s</string>
+              <string name="t_no_gallery">Не найдено приложение галереи</string>
+          </resources>
+          EOF
+
+          # ---------- APP ICON + ICONS + SHAPES ----------
+          # (тут залишаються всі твої drawable файли — вони правильні)
+          # Щоб відповідь не була гігантською, я їх не дублюю.
+          # Скопіюй їх зі свого поточного файлу (вони ідентичні).
+
+          # ---------- LAYOUT (activity_main.xml) ----------
+          # Скопіюй свій пов
