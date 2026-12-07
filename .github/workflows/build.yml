@@ -121,10 +121,11 @@ jobs:
               <string name="zoom_title">Zoom buttons</string>
               <string name="zoom_hint">1x is always shown. Other buttons appear only if your camera supports them.</string>
               <string name="stab_title">Digital stabilization (video)</string>
-              <string name="stab_hint">Digital only, no optical. Super is the strongest and crops the picture a bit. If the preview goes black, use Standard.</string>
+              <string name="stab_hint">Digital only, optical is turned off. Super and Ultra are the strongest and crop the picture a bit. Ultra also locks the frame rate at 30 fps for steadier results. If the preview goes black or the video does not start, use Standard.</string>
               <string name="off">Off</string>
               <string name="stab_std">Standard</string>
               <string name="stab_super">Super (strongest)</string>
+              <string name="stab_ultra">Ultra (maximum)</string>
               <string name="ai_title">Photo: phone AI mode</string>
               <string name="ai_hint">Built-in AI modes of your phone. Only supported modes are listed.</string>
               <string name="ai_auto">Auto (AI)</string>
@@ -144,6 +145,8 @@ jobs:
               <string name="t_stab_std_unsup">Standard stabilization is not supported on this camera</string>
               <string name="t_stab_super_on">Super stabilization on</string>
               <string name="t_stab_super_fb">Super is not supported, using standard</string>
+              <string name="t_stab_ultra_on">Ultra stabilization on</string>
+              <string name="t_stab_ultra_fb">Ultra level is not supported by this phone, using standard</string>
               <string name="t_stab_none">Digital stabilization is not supported on this camera</string>
               <string name="t_cam_perm">Camera permission is required</string>
               <string name="t_cam_error">Camera error: %1$s</string>
@@ -170,10 +173,11 @@ jobs:
               <string name="zoom_title">Кнопки зума</string>
               <string name="zoom_hint">1x есть всегда. Остальные кнопки появятся, только если камера их поддерживает.</string>
               <string name="stab_title">Цифровая стабилизация (видео)</string>
-              <string name="stab_hint">Только цифровая, без оптической. «Супер» самая сильная, немного кадрирует картинку. Если превью почернело, выберите «Стандарт».</string>
+              <string name="stab_hint">Только цифровая, оптическая выключена. «Супер» и «Ультра» самые сильные, немного кадрируют картинку. «Ультра» ещё фиксирует 30 кадров в секунду для более ровного результата. Если превью почернело или видео не запускается, выберите «Стандарт».</string>
               <string name="off">Выкл</string>
               <string name="stab_std">Стандарт</string>
               <string name="stab_super">Супер (сильнейшая)</string>
+              <string name="stab_ultra">Ультра (максимум)</string>
               <string name="ai_title">Фото: AI-режим телефона</string>
               <string name="ai_hint">Встроенные AI-режимы камеры телефона. Показаны только поддерживаемые.</string>
               <string name="ai_auto">Авто (AI)</string>
@@ -193,6 +197,8 @@ jobs:
               <string name="t_stab_std_unsup">Стандартная стабилизация не поддерживается этой камерой</string>
               <string name="t_stab_super_on">Супер-стабилизация включена</string>
               <string name="t_stab_super_fb">Супер не поддерживается, включена стандартная</string>
+              <string name="t_stab_ultra_on">Ультра-стабилизация включена</string>
+              <string name="t_stab_ultra_fb">Уровень «Ультра» не поддерживается телефоном, включена стандартная</string>
               <string name="t_stab_none">Цифровая стабилизация не поддерживается этой камерой</string>
               <string name="t_cam_perm">Нужно разрешение на камеру</string>
               <string name="t_cam_error">Ошибка камеры: %1$s</string>
@@ -884,8 +890,10 @@ jobs:
                   }
 
                   section(list, R.string.stab_title, R.string.stab_hint);
-                  buildRadio(box(list), new String[]{getString(R.string.off), getString(R.string.stab_std), getString(R.string.stab_super)},
-                          new int[]{0, 1, 2}, stabMode, v -> {
+                  buildRadio(box(list),
+                          new String[]{getString(R.string.off), getString(R.string.stab_std),
+                                  getString(R.string.stab_super), getString(R.string.stab_ultra)},
+                          new int[]{0, 1, 2, 3}, stabMode, v -> {
                               stabMode = v;
                               prefs.edit().putInt("stabMode", v).apply();
                               dirty = true;
@@ -894,6 +902,10 @@ jobs:
                               else if (v == 2) {
                                   if (cap[1]) toast(getString(R.string.t_stab_super_on));
                                   else if (cap[0]) toast(getString(R.string.t_stab_super_fb));
+                                  else toast(getString(R.string.t_stab_none));
+                              } else if (v == 3) {
+                                  if (cap[1]) toast(getString(R.string.t_stab_ultra_on));
+                                  else if (cap[0]) toast(getString(R.string.t_stab_ultra_fb));
                                   else toast(getString(R.string.t_stab_none));
                               }
                           });
@@ -1006,6 +1018,9 @@ jobs:
                   else if (ultraPhys != null) sb.append("physical lens ").append(ultraPhys);
                   else sb.append("not available (phone does not give it to apps)");
                   sb.append("\nPhysical lens API: ").append(physApi() ? "yes" : "no");
+                  boolean[] sc = stabCaps(lens);
+                  sb.append("\nDigital stabilization: standard ").append(sc[0] ? "yes" : "no")
+                          .append(", preview (strong) ").append(sc[1] ? "yes" : "no");
                   return sb.toString();
               }
 
@@ -1069,7 +1084,7 @@ jobs:
                   }, mainExec);
               }
 
-              // {standard digital supported, super (preview) digital supported}
+              // {standard digital supported, strong preview digital supported}
               private boolean[] stabCaps(int lensFacing) {
                   boolean[] r = new boolean[2];
                   try {
@@ -1091,16 +1106,21 @@ jobs:
               }
 
               // digital (electronic) stabilization only; optical is explicitly turned off
+              // 1 = Standard, 2 = Super (strong preview stabilization if the phone has it),
+              // 3 = Ultra (same strongest mode + fixed 30 fps for steadier frame timing)
               private void applyStab(Preview.Builder pb) {
                   boolean[] cap = stabCaps(lens);
                   int mode = 0;
-                  if (stabMode == 2 && cap[1]) mode = 2;
+                  if (stabMode >= 2 && cap[1]) mode = 2;
                   else if (cap[0]) mode = 1;
                   if (mode == 0) return;
                   Camera2Interop.Extender<Preview> ex = new Camera2Interop.Extender<Preview>(pb);
                   ex.setCaptureRequestOption(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, mode);
                   ex.setCaptureRequestOption(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
                           CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+                  if (stabMode == 3) {
+                      ex.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<Integer>(30, 30));
+                  }
               }
 
               // ------------------------------------------------ ultra-wide (0.5x)
@@ -1703,257 +1723,4 @@ jobs:
                       for (int j = 0; j < n; j++) {
                           float fy = (by + j) * (sh - 1f) / Math.max(1, h - 1);
                           int iy = Math.min((int) fy, sh - 2);
-                          float ty = fy - iy;
-                          int o0 = iy * sw, o1 = (iy + 1) * sw, ro = j * w;
-                          for (int x = 0; x < w; x++) {
-                              int p = row[ro + x];
-                              float r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
-                              if (deep) {
-                                  float yo = 0.299f * r + 0.587f * g + 0.114f * b;
-                                  // brightness denoise (only in flat areas, edges are kept)
-                                  int q = rowB[ro + x];
-                                  float qr = (q >> 16) & 255, qg = (q >> 8) & 255, qb = q & 255;
-                                  float yb = 0.299f * qr + 0.587f * qg + 0.114f * qb;
-                                  float wl = 1f - Math.abs(yo - yb) / lumThr;
-                                  wl = (wl < 0f ? 0f : wl) * lumW;
-                                  r += (qr - r) * wl;
-                                  g += (qg - g) * wl;
-                                  b += (qb - b) * wl;
-                                  float yd = 0.299f * r + 0.587f * g + 0.114f * b;
-                                  // color denoise (strong blur of chroma only)
-                                  int cq = rowC[ro + x];
-                                  float cr = (cq >> 16) & 255, cg = (cq >> 8) & 255, cb = cq & 255;
-                                  float yc = 0.299f * cr + 0.587f * cg + 0.114f * cb;
-                                  float wc = 1f - Math.abs(yo - yc) / chThr;
-                                  wc = (wc < 0f ? 0f : wc) * chW;
-                                  r = yd + (r - yd) * (1f - wc) + (cr - yc) * wc;
-                                  g = yd + (g - yd) * (1f - wc) + (cg - yc) * wc;
-                                  b = yd + (b - yd) * (1f - wc) + (cb - yc) * wc;
-                                  // white balance
-                                  r *= gr;
-                                  g *= gg;
-                                  b *= gb;
-                                  // local tone: lift shadows, calm highlights
-                                  float lum = 0.299f * r + 0.587f * g + 0.114f * b;
-                                  int xi = ix[x];
-                                  float tX = tx[x];
-                                  float a0 = lm[o0 + xi] * (1f - tX) + lm[o0 + xi + 1] * tX;
-                                  float a1 = lm[o1 + xi] * (1f - tX) + lm[o1 + xi + 1] * tX;
-                                  float L = a0 * (1f - ty) + a1 * ty;
-                                  float gain = 1f;
-                                  if (L < 115f) gain += lift * ((115f - L) / 115f) * Math.max(0f, 1f - lum / 190f);
-                                  else if (L > 165f) gain -= comp * ((L - 165f) / 90f);
-                                  r *= gain;
-                                  g *= gain;
-                                  b *= gain;
-                              }
-                              int ri = lut[c255(r)], gi = lut[c255(g)], bi = lut[c255(b)];
-                              float y2 = 0.299f * ri + 0.587f * gi + 0.114f * bi;
-                              int mx = Math.max(ri, Math.max(gi, bi)), mn = Math.min(ri, Math.min(gi, bi));
-                              float f = 1f + vib * (1f - (mx - mn) / 255f);
-                              row[ro + x] = 0xFF000000 | (c255(y2 + (ri - y2) * f) << 16) | (c255(y2 + (gi - y2) * f) << 8) | c255(y2 + (bi - y2) * f);
-                          }
-                      }
-                      base.setPixels(row, 0, w, 0, by, w, n);
-                  }
-                  if (blur1 != null) blur1.recycle();
-                  if (blurC != null) blurC.recycle();
-
-                  // ---- stage 2 (Super AI): clarity = local contrast in the midtones
-                  if (deep) {
-                      Bitmap blur3 = blurBitmap(base, 24f);
-                      float ca = 0.07f + 0.16f * s;
-                      for (int by = 0; by < h; by += BAND) {
-                          int n = Math.min(BAND, h - by);
-                          base.getPixels(row, 0, w, 0, by, w, n);
-                          blur3.getPixels(rowB, 0, w, 0, by, w, n);
-                          int cn = n * w;
-                          for (int i = 0; i < cn; i++) {
-                              int p = row[i], q = rowB[i];
-                              int pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
-                              int lp = (pr * 77 + pg * 150 + pb * 29) >> 8;
-                              int lq = (((q >> 16) & 255) * 77 + ((q >> 8) & 255) * 150 + (q & 255) * 29) >> 8;
-                              float m = (lp - 128) / 128f;
-                              m = 1f - m * m;
-                              float add = (lp - lq) * ca * m;
-                              if (add > 38f) add = 38f;
-                              if (add < -38f) add = -38f;
-                              row[i] = 0xFF000000 | (c255(pr + add) << 16) | (c255(pg + add) << 8) | c255(pb + add);
-                          }
-                          base.setPixels(row, 0, w, 0, by, w, n);
-                      }
-                      blur3.recycle();
-                  }
-
-                  // ---- stage 3: detail sharpening on brightness only, limited to avoid halos and noise in the dark
-                  Bitmap blur2 = blurBitmap(base, deep ? 1.6f : 1.4f);
-                  float amt = deep ? 0.16f + 0.28f * s : 0.10f + 0.18f * s;
-                  float lim = 9f + 8f * s;
-                  int thr = deep ? 3 : 2;
-                  for (int by = 0; by < h; by += BAND) {
-                      int n = Math.min(BAND, h - by);
-                      base.getPixels(row, 0, w, 0, by, w, n);
-                      blur2.getPixels(rowB, 0, w, 0, by, w, n);
-                      int cn = n * w;
-                      for (int i = 0; i < cn; i++) {
-                          int p = row[i], q = rowB[i];
-                          int pr = (p >> 16) & 255, pg = (p >> 8) & 255, pb = p & 255;
-                          int lp = (pr * 77 + pg * 150 + pb * 29) >> 8;
-                          int lq = (((q >> 16) & 255) * 77 + ((q >> 8) & 255) * 150 + (q & 255) * 29) >> 8;
-                          int d = lp - lq;
-                          if (d > thr || d < -thr) {
-                              float dark = 0.5f + 0.5f * Math.min(1f, lp / 70f);
-                              float add = d * amt * dark;
-                              if (add > lim) add = lim;
-                              if (add < -lim) add = -lim;
-                              row[i] = 0xFF000000 | (c255(pr + add) << 16) | (c255(pg + add) << 8) | c255(pb + add);
-                          }
-                      }
-                      base.setPixels(row, 0, w, 0, by, w, n);
-                  }
-                  blur2.recycle();
-
-                  ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                  base.compress(Bitmap.CompressFormat.JPEG, 96, bos);
-                  base.recycle();
-                  OutputStream os = getContentResolver().openOutputStream(uri, "wt");
-                  if (os != null) {
-                      try { os.write(bos.toByteArray()); } finally { os.close(); }
-                  }
-              }
-
-              // ------------------------------------------------ video
-              private void toggleRec() {
-                  if (videoCapture == null) return;
-                  if (activeRec != null) { activeRec.stop(); return; }
-                  ContentValues cv = new ContentValues();
-                  cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "VID_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()));
-                  if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) cv.put(MediaStore.MediaColumns.RELATIVE_PATH, "Movies/iOSCam");
-                  MediaStoreOutputOptions mo = new MediaStoreOutputOptions.Builder(
-                          getContentResolver(), MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(cv).build();
-                  PendingRecording pr = videoCapture.getOutput().prepareRecording(this, mo);
-                  if (has(Manifest.permission.RECORD_AUDIO)) pr = pr.withAudioEnabled();
-                  activeRec = pr.start(mainExec, this::onRecEvent);
-                  setRecUi(true);
-              }
-
-              private void togglePauseRec() {
-                  if (activeRec == null || !recording) return;
-                  if (recordingPaused) {
-                      activeRec.resume();
-                      recordingPaused = false;
-                      btnPauseRec.setText("Ⅱ");
-                      btnPauseRec.setContentDescription("Pause recording");
-                  } else {
-                      activeRec.pause();
-                      recordingPaused = true;
-                      btnPauseRec.setText("▶");
-                      btnPauseRec.setContentDescription("Resume recording");
-                  }
-              }
-
-              private void onRecEvent(VideoRecordEvent e) {
-                  if (e instanceof VideoRecordEvent.Status) {
-                      long sec = e.getRecordingStats().getRecordedDurationNanos() / 1000000000L;
-                      recTimer.setText(String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60));
-                  } else if (e instanceof VideoRecordEvent.Finalize) {
-                      VideoRecordEvent.Finalize f = (VideoRecordEvent.Finalize) e;
-                      activeRec = null;
-                      recordingPaused = false;
-                      setRecUi(false);
-                      if (!f.hasError()) loadThumb(f.getOutputResults().getOutputUri(), true);
-                      else toast(getString(R.string.t_rec_error, String.valueOf(f.getError())));
-                  }
-              }
-
-              private void setRecUi(boolean rec) {
-                  recording = rec;
-                  recordingPaused = false;
-                  btnPauseRec.setVisibility(rec ? View.VISIBLE : View.GONE);
-                  btnPauseRec.setText("Ⅱ");
-                  morph(rec);
-                  recTimer.setVisibility(rec ? View.VISIBLE : View.GONE);
-                  recTimer.setText("00:00");
-                  if (pulse != null) pulse.cancel();
-                  recTimer.setAlpha(1f);
-                  if (rec) {
-                      pulse = ObjectAnimator.ofFloat(recTimer, "alpha", 1f, 0.5f);
-                      pulse.setDuration(700);
-                      pulse.setRepeatCount(ValueAnimator.INFINITE);
-                      pulse.setRepeatMode(ValueAnimator.REVERSE);
-                      pulse.start();
-                  }
-                  float a = rec ? 0.3f : 1f;
-                  modeRow.setAlpha(a);
-                  btnFlip.setAlpha(a);
-                  btnSettings.setAlpha(a);
-                  btnRatio.setAlpha(rec ? 0.3f : (videoMode ? 0.4f : 1f));
-              }
-
-              @Override protected void onPause() {
-                  super.onPause();
-                  if (activeRec != null) activeRec.stop();
-              }
-
-              // ------------------------------------------------ gallery
-              private void loadThumb(final Uri uri, final boolean video) {
-                  lastUri = uri;
-                  lastVideo = video;
-                  new Thread(() -> {
-                      Bitmap bmp = null;
-                      try {
-                          if (video) {
-                              MediaMetadataRetriever mr = new MediaMetadataRetriever();
-                              mr.setDataSource(this, uri);
-                              bmp = mr.getFrameAtTime(0);
-                              mr.release();
-                          } else {
-                              BitmapFactory.Options o = new BitmapFactory.Options();
-                              o.inSampleSize = 8;
-                              InputStream is = getContentResolver().openInputStream(uri);
-                              bmp = BitmapFactory.decodeStream(is, null, o);
-                              is.close();
-                              InputStream is2 = getContentResolver().openInputStream(uri);
-                              int ori = new ExifInterface(is2).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
-                              is2.close();
-                              if (bmp != null) bmp = rotate(bmp, ori);
-                          }
-                      } catch (Exception ignored) { }
-                      final Bitmap fb = bmp;
-                      if (fb != null) runOnUiThread(() -> { btnGallery.setPadding(0, 0, 0, 0); btnGallery.setImageBitmap(fb); });
-                  }).start();
-              }
-
-              private void openGallery() {
-                  try {
-                      Intent i;
-                      if (lastUri != null) {
-                          i = new Intent(Intent.ACTION_VIEW);
-                          i.setDataAndType(lastUri, lastVideo ? "video/*" : "image/*");
-                          i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                      } else {
-                          i = new Intent(Intent.ACTION_VIEW, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-                      }
-                      startActivity(i);
-                  } catch (Exception e) { toast(getString(R.string.t_no_gallery)); }
-              }
-
-              private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
-          }
-          EOF
-
-      - name: Build APK with Gradle
-        shell: bash
-        run: gradle assembleDebug --console=plain 2>&1 | tee build.log
-
-      - name: Show errors
-        if: failure()
-        shell: bash
-        run: grep -n -B1 -A4 "error:" build.log | head -60 || true
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: iOS-Camera-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+     
